@@ -1,0 +1,53 @@
+{
+  "manifest_version": 3,
+  "name": "Cueflow Connector",
+  "version": "0.3.0",
+  "description": "Connects YouTube Music, SoundCloud, Amazon Music, Apple Music and Spotify in the browser to the Cueflow desktop app.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzuz4LlZ0vfMKUfXbrEddbx1OktlJ2K2cw6qL7+DYIUD0wxhz2fGANYNL+Ts1VDF0NJ31ER497+mpqHtSVkFRY/9V873ZtApUeqyPYDNAk3MeXc6MfCYf+EfklwlrU1NvswUHfbkiX/0FsIfje3qsSm+o7MnaCwotQljwUCu0rQoBPa3TIangrL7xnoBThoUjHSVoGZM9NJIEtlxHXU8q5sHwXp9BFgq+UtBRqKAT4YJZ6K5zhBBcpT6dNzZroVKkbAeTALAxI2sZz6t8hoYBi+mzj3M9Ta42r8Ji2+p5HPrx5ZLH+fjvXPd5eSk6Uq/lz5M+nTVj7FqRAZpRTUQJlwIDAQAB",
+  "minimum_chrome_version": "111",
+  "permissions": ["nativeMessaging", "tabs", "storage", "alarms"],
+  "host_permissions": [
+    "https://music.youtube.com/*",
+    "https://soundcloud.com/*",
+    "https://music.amazon.com/*",
+    "https://music.amazon.co.uk/*",
+    "https://music.amazon.de/*",
+    "https://music.amazon.fr/*",
+    "https://music.amazon.it/*",
+    "https://music.amazon.es/*",
+    "https://music.amazon.ca/*",
+    "https://music.amazon.co.jp/*",
+    "https://music.amazon.com.br/*",
+    "https://music.apple.com/*",
+    "https://beta.music.apple.com/*",
+    "https://open.spotify.com/*"
+  ],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://music.youtube.com/*", "https://soundcloud.com/*",
+        "https://music.amazon.com/*", "https://music.amazon.co.uk/*", "https://music.amazon.de/*",
+        "https://music.amazon.fr/*", "https://music.amazon.it/*", "https://music.amazon.es/*",
+        "https://music.amazon.ca/*", "https://music.amazon.co.jp/*", "https://music.amazon.com.br/*",
+        "https://music.apple.com/*", "https://beta.music.apple.com/*", "https://open.spotify.com/*"
+      ],
+      "js": ["content/main.js"],
+      "world": "MAIN",
+      "run_at": "document_start",
+      "all_frames": false
+    },
+    {
+      "matches": [
+        "https://music.youtube.com/*", "https://soundcloud.com/*",
+        "https://music.amazon.com/*", "https://music.amazon.co.uk/*", "https://music.amazon.de/*",
+        "https://music.amazon.fr/*", "https://music.amazon.it/*", "https://music.amazon.es/*",
+        "https://music.amazon.ca/*", "https://music.amazon.co.jp/*", "https://music.amazon.com.br/*",
+        "https://music.apple.com/*", "https://beta.music.apple.com/*", "https://open.spotify.com/*"
+      ],
+      "js": ["content/bridge.js"],
+      "run_at": "document_start",
+      "all_frames": false
+    }
+  ]
+}

@@ -1,0 +1,370 @@
+namespace Cueflow.Streaming;
+
+/// <summary>
+/// Page-world script injected into every hosted web player before the site's own code. It is the Cueflow Connector's
+/// content script (browser-extension/content/main.js) adapted for WebView2: messages go through
+/// <c>chrome.webview.postMessage</c> instead of extension ports. It only observes the site's own player and presses
+/// its own controls (Media Session handlers, buttons, the playing media element); it never touches the stream.
+/// It also reports which key systems (DRM) the runtime offers and when the site's request for one is refused,
+/// so Cueflow can say "needs browser" instead of failing silently.
+/// </summary>
+internal static class WebPlayerScript
+{
+    public const string Source = """
+(() => {
+  'use strict';
+  if (window.__cueflowWebPlayer || window.top !== window || !window.chrome || !window.chrome.webview) return;
+  window.__cueflowWebPlayer = true;
+
+  const $ = (sel, root = document) => { try { return root.querySelector(sel); } catch { return null; } };
+  const $$ = (sel, root = document) => { try { return [...root.querySelectorAll(sel)]; } catch { return []; } };
+  const text = (el) => (el?.textContent || '').trim();
+  const click = (sel) => { const el = typeof sel === 'string' ? $(sel) : sel; if (el) { el.click(); return true; } return false; };
+  const pressed = (el) => !!el && (el.getAttribute('aria-pressed') === 'true' || el.getAttribute('aria-checked') === 'true');
+  const post = (msg) => { try { window.chrome.webview.postMessage(msg); } catch { } };
+
+  const SITES = [
+    {
+      id: 'ytmusic', name: 'YouTube Music', host: /(^|\.)music\.youtube\.com$/,
+      play: '#play-pause-button', next: '.next-button', prev: '.previous-button',
+      like: () => $('ytmusic-player-bar ytmusic-like-button-renderer #button-shape-like button') || $('ytmusic-player-bar .like'),
+      liked: function () { return pressed(this.like()); },
+    },
+    {
+      id: 'soundcloud', name: 'SoundCloud', host: /(^|\.)soundcloud\.com$/,
+      play: '.playControls .playControl', next: '.skipControl__next', prev: '.skipControl__previous',
+      like: () => $('.playControls .playbackSoundBadge__like'),
+      liked: function () { return !!this.like()?.classList.contains('sc-button-selected'); },
+      title: () => $('.playbackSoundBadge__titleLink')?.getAttribute('title'),
+      artist: () => text($('.playbackSoundBadge__lightLink')),
+    },
+    {
+      id: 'amazon', name: 'Amazon Music', host: /(^|\.)music\.amazon\./,
+      play: 'music-button[icon-name="play"]', next: 'music-button[icon-name="next"]', prev: 'music-button[icon-name="previous"]',
+      like: () => $('music-button[icon-name="like"], music-button[icon-name="liked"]'),
+      liked: () => !!$('music-button[icon-name="liked"]'),
+    },
+    {
+      id: 'applemusic', name: 'Apple Music', host: /(^|\.)music\.apple\.com$/,
+      play: 'button[data-testid="play-pause-button"], .playback-play__play',
+      next: 'button[data-testid="next-button"], .playback-controls__next', prev: 'button[data-testid="previous-button"], .playback-controls__prev',
+      like: () => $('button[data-testid="favorite-button"]'),
+      liked: function () { return pressed(this.like()); },
+    },
+    {
+      id: 'deezer', name: 'Deezer', host: /(^|\.)deezer\.com$/,
+      play: '[data-testid="play_button_play"], [data-testid="play_button_pause"]',
+      next: '[data-testid="next_track_button"]', prev: '[data-testid="previous_track_button"]',
+      like: () => $('[data-testid="add_to_favorite_button"], [data-testid="remove_from_favorite_button"]'),
+      liked: () => !!$('[data-testid="remove_from_favorite_button"]'),
+    },
+    {
+      id: 'spotifyweb', name: 'Spotify', host: /(^|\.)open\.spotify\.com$/,
+      play: '[data-testid="control-button-playpause"]',
+      next: '[data-testid="control-button-skip-forward"]', prev: '[data-testid="control-button-skip-back"]',
+      like: () => $('[data-testid="now-playing-widget"] button[aria-checked]') || $('[data-testid="now-playing-bar"] button[aria-checked]:not([data-testid^="control-button"])'),
+      // On a saved track the button opens a playlist menu instead; the site's own shortcut (Alt+Shift+B) removes it.
+      unlike: () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'B', code: 'KeyB', keyCode: 66, altKey: true, shiftKey: true, bubbles: true, cancelable: true })),
+      liked: function () { return pressed(this.like()); },
+    },
+  ];
+  const SITE = SITES.find(s => s.host.test(location.hostname));
+
+  // ---------- DRM: report what the runtime offers and what the site asked for ----------
+  const eme = navigator.requestMediaKeySystemAccess?.bind(navigator);
+  if (eme) {
+    navigator.requestMediaKeySystemAccess = function (keySystem, configs) {
+      return eme(keySystem, configs).then(
+        (access) => { post({ type: 'drm', event: 'granted', keySystem }); return access; },
+        (err) => { post({ type: 'drm', event: 'refused', keySystem, message: String(err && (err.message || err.name) || err) }); throw err; });
+    };
+  }
+  // A licence / CDM failure is the real "protected content cannot play here" signal (probing refusals are normal).
+  if (window.MediaKeySession) {
+    for (const name of ['generateRequest', 'update']) {
+      const native = MediaKeySession.prototype[name];
+      if (typeof native !== 'function') continue;
+      MediaKeySession.prototype[name] = function (...args) {
+        return native.apply(this, args).catch((err) => {
+          post({ type: 'drm', event: 'session-failed', step: name, message: String(err && (err.message || err.name) || err) });
+          throw err;
+        });
+      };
+    }
+  }
+  const probe = async () => {
+    const cfg = [{ initDataTypes: ['cenc'], audioCapabilities: [{ contentType: 'audio/mp4; codecs="mp4a.40.2"' }] }];
+    const result = {};
+    for (const ks of ['com.widevine.alpha', 'com.microsoft.playready.recommendation', 'com.microsoft.playready', 'org.w3.clearkey']) {
+      try { await eme(ks, cfg); result[ks] = true; } catch { result[ks] = false; }
+    }
+    post({ type: 'keysystems', result });
+  };
+  if (eme) setTimeout(probe, 500); else post({ type: 'keysystems', result: {} });
+
+  if (!SITE) { post({ type: 'page', site: '', url: location.href }); return; }
+
+  // ---------- "Leave site?" suppression (Cueflow navigates the hidden page itself) ----------
+  const addListener = EventTarget.prototype.addEventListener;
+  EventTarget.prototype.addEventListener = function (type, fn, opts) {
+    if (type === 'beforeunload' && this === window) return undefined;
+    return addListener.call(this, type, fn, opts);
+  };
+  try { Object.defineProperty(window, 'onbeforeunload', { configurable: true, get() { return null; }, set() { } }); } catch { }
+
+  // ---------- Media Session capture ----------
+  const handlers = Object.create(null);
+  const ms = navigator.mediaSession;
+  if (ms && typeof ms.setActionHandler === 'function') {
+    const original = ms.setActionHandler.bind(ms);
+    ms.setActionHandler = (action, handler) => {
+      handlers[action] = handler;
+      try { return original(action, handler); } catch { return undefined; }
+    };
+  }
+
+  // ---------- media element capture ----------
+  let media = null;
+  let volume = null, glides = 0;
+  const watch = (el) => {
+    if (el.__cueflow) return;
+    el.__cueflow = true;
+    for (const ev of ['play', 'playing', 'pause', 'ended', 'seeked', 'durationchange', 'loadedmetadata']) {
+      // "playing" is told at once: a track switch waits for exactly that.
+      el.addEventListener(ev, ev === 'playing' ? () => { last = ''; send(); } : () => schedule(), { passive: true });
+    }
+    el.addEventListener('encrypted', () => post({ type: 'drm', event: 'encrypted' }), { passive: true });
+    el.addEventListener('error', () => {
+      const e = el.error;
+      post({ type: 'mediaError', code: e ? e.code : 0, message: e ? e.message || '' : '' });
+    }, { passive: true });
+    if (volume !== null) { try { el.volume = volume; } catch { } }
+  };
+  // Looping or silent clips next to the cover (Spotify's Canvas) are not the track.
+  const isMusic = (el) => !el.muted && !el.defaultMuted && !el.loop;
+  const played = new Set();
+  const nativePlay = HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play = function () {
+    played.add(this); // judged later: a page may start its player muted for a moment
+    watch(this);
+    return nativePlay.apply(this, arguments);
+  };
+  const findMedia = () => {
+    if (media && !isMusic(media)) media = null;
+    for (const e of played) if (e.paused && e !== media && !e.isConnected && played.size > 8) played.delete(e);
+    const els = [...new Set([...played, ...$$('audio, video')])].filter(isMusic);
+    const playing = media && !media.paused ? media : els.find(e => !e.paused);
+    if (playing) { media = playing; watch(playing); }
+    return media || els[0] || null;
+  };
+  // Diagnostics (the stage script's "web" verb): every element the page played and which one counts as the track.
+  window.__cueflowMedia = () => [...new Set([...played, ...$$('audio, video')])].map(e => [e === media ? '*' : '', e.tagName, (e.currentSrc || '').slice(0, 50), 'loop=' + e.loop, 'muted=' + e.muted, 'paused=' + e.paused, e.currentTime.toFixed(1) + '/' + (e.duration || 0).toFixed(1), 'in=' + e.isConnected].join(' '));
+
+  // ---------- Amazon Music: synced lyrics responses ----------
+  if (SITE.id === 'amazon') {
+    const nativeFetch = window.fetch;
+    window.fetch = async function (...args) {
+      const res = await nativeFetch.apply(this, args);
+      try {
+        const url = typeof args[0] === 'string' ? args[0] : args[0]?.url || '';
+        if (/lyric/i.test(url)) res.clone().json().then(payload => post({ type: 'lyrics', payload })).catch(() => { });
+      } catch { }
+      return res;
+    };
+  }
+
+  // ---------- state ----------
+  const bestArtwork = (md) => {
+    const list = md?.artwork ? [...md.artwork] : [];
+    if (!list.length) return '';
+    const size = (a) => parseInt((a.sizes || '0x0').split('x')[0], 10) || 0;
+    list.sort((a, b) => size(b) - size(a));
+    return list[0].src || '';
+  };
+
+  const collect = () => {
+    const m = findMedia();
+    const md = ms?.metadata;
+    let liked = null;
+    try { liked = SITE.liked ? SITE.liked() : null; } catch { liked = null; }
+    const title = md?.title || (SITE.title && SITE.title()) || '';
+    return {
+      type: 'state',
+      site: SITE.id,
+      url: location.href,
+      title,
+      artist: md?.artist || (SITE.artist && SITE.artist()) || '',
+      album: md?.album || '',
+      artwork: bestArtwork(md),
+      position: m ? m.currentTime || 0 : 0,
+      duration: m && isFinite(m.duration) ? m.duration : 0,
+      playing: m ? !m.paused : ms?.playbackState === 'playing',
+      volume: m ? m.volume : -1,
+      liked,
+      hasMedia: !!(m || title),
+      // Spotify's Canvas: the short looping video the artist set for this track (shown in the "Now playing" panel).
+      canvas: SITE.id === 'spotifyweb' ? (document.querySelector('video[src*="canvaz.scdn.co"], video[src*="canvas"]')?.src || '') : '',
+    };
+  };
+
+  let lastPress = { at: 0, url: '' };
+  let last = '';
+  let lastSent = 0;
+  let pending = false;
+  const send = () => {
+    pending = false;
+    const s = collect();
+    if (!s.hasMedia) return;
+    const key = JSON.stringify({ ...s, position: 0 });
+    const now = Date.now();
+    if (key !== last || now - lastSent > 5000) {
+      last = key;
+      lastSent = now;
+      post(s);
+    }
+  };
+  const schedule = () => { if (!pending) { pending = true; setTimeout(send, 150); } };
+  setInterval(send, 1000);
+  addListener.call(document, 'DOMContentLoaded', () => post({ type: 'page', site: SITE.id, url: location.href }));
+
+  // ---------- commands from Cueflow ----------
+  // openFrom: where the page was when Cueflow last moved it to another page in place (null: loaded where it is).
+  let starts = 0, opened = Date.now(), openFrom = null;
+  const run = async (cmd) => {
+    if (cmd.cmd === 'open') { opened = Date.now(); openFrom = location.pathname + location.search; }
+    // The first state of the new track is told even when it looks like the last one sent.
+    if (cmd.cmd === 'open' || cmd.cmd === 'start') { last = ''; lastSent = 0; }
+    const m = findMedia();
+    switch (cmd.cmd) {
+      case 'play':
+        if (handlers.play && m) handlers.play({ action: 'play' });
+        else if (m && m.src) await m.play().catch(() => click(SITE.play));
+        else click(SITE.play);
+        break;
+      case 'pause':
+        if (handlers.pause) handlers.pause({ action: 'pause' }); else if (m) m.pause(); else click(SITE.play);
+        break;
+      case 'toggle': {
+        const playing = m ? !m.paused : ms?.playbackState === 'playing';
+        await run({ cmd: playing ? 'pause' : 'play' });
+        break;
+      }
+      case 'next':
+        if (!click(SITE.next) && handlers.nexttrack) handlers.nexttrack({ action: 'nexttrack' });
+        break;
+      case 'prev':
+        if (!click(SITE.prev) && handlers.previoustrack) handlers.previoustrack({ action: 'previoustrack' });
+        break;
+      case 'seek': {
+        const t = Number(cmd.value) || 0;
+        if (handlers.seekto) handlers.seekto({ action: 'seekto', seekTime: t, fastSeek: false });
+        else if (m) m.currentTime = t;
+        break;
+      }
+      case 'volume': {
+        // Glide to the new volume over ~150 ms: the steps of Cueflow's fades are not heard as jumps.
+        const to = Math.max(0, Math.min(1, Number(cmd.value))), els = $$('audio, video').concat(media ? [media] : []);
+        const from = volume === null ? to : volume, turn = ++glides, t0 = performance.now();
+        volume = to;
+        const step = () => {
+          if (turn !== glides) return;
+          const k = Math.min(1, (performance.now() - t0) / 150), v = from + (to - from) * k;
+          for (const el of els) { try { el.volume = v; } catch { } }
+          if (k < 1) setTimeout(step, 16); // a timer, not a frame: the player page is never drawn
+        };
+        if (Math.abs(to - from) < 0.002) { for (const el of els) { try { el.volume = to; } catch { } } }
+        else step();
+        break;
+      }
+      case 'open':
+        // Go to another page of the site without reloading it (both sites route on popstate).
+        if (SITE.id === 'ytmusic') {
+          const u = new URL(cmd.value, location.origin), videoId = u.searchParams.get('v');
+          if (videoId) $('ytmusic-app')?.dispatchEvent(new CustomEvent('yt-navigate', { bubbles: true, composed: true, detail: { endpoint: { watchEndpoint: { videoId } } } }));
+          else location.href = cmd.value;
+          break;
+        }
+        history.pushState({}, '', cmd.value);
+        dispatchEvent(new PopStateEvent('popstate', { state: {} }));
+        break;
+      case 'start': {
+        // Press the play button of the track page Cueflow opened, as soon as the page shows that track.
+        const { url, title, head, button } = cmd.value, turn = ++starts, from = Date.now();
+        const plain = (t) => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
+        // Does the page already show this track? Only then may its button be pressed at once; when that can't be
+        // told, the old wait (0.7 s after the page was moved) stays.
+        const showsTrack = () => {
+          const want = new URL(url, location.origin), v = want.searchParams.get('v');
+          if (v && new URLSearchParams(location.search).get('v') !== v) return false;
+          if (openFrom === null) return true; // loaded at this address and not moved since: all of it is this track's
+          if (v) return openFrom !== location.pathname + location.search; // YouTube Music changes its address itself once there
+          // SoundCloud's address is changed by Cueflow at once; its header names the track once it is drawn.
+          let shown = text($('#content .fullHero .soundTitle__title'));
+          if (!shown) { try { shown = text($('iframe.webiIframe')?.contentDocument?.querySelector('h1')); } catch { } }
+          return !!plain(title) && plain(shown) === plain(title);
+        };
+        const find = () => {
+          for (const sel of button.split('|')) {
+            const [frame, inner] = sel.split('>>').map(x => x.trim()); // "iframe >> button": the site's own frame
+            let el = null;
+            try { el = inner ? $(frame)?.contentDocument?.querySelector(inner) : $(frame); } catch { }
+            if (el) return el;
+          }
+          return null;
+        };
+        while (turn === starts && Date.now() - from < 2300) {
+          const now = findMedia(), playing = now ? !now.paused : ms?.playbackState === 'playing';
+          if (playing && plain(ms?.metadata?.title) === plain(title)) break;
+          const here = location.pathname === new URL(url, location.origin).pathname && (!head || plain($(head)?.textContent) === plain(title) || Date.now() - from > 1800);
+          const el = here && (head || Date.now() - opened > 700 || showsTrack()) ? find() : null;
+          if (el && SITE.id === 'ytmusic' && playing) break; // the page starts it itself
+          // A button that already says "pause" means the page's track is starting: one more press would stop it.
+          if (el && /paus|пауз/i.test(el.getAttribute('aria-label') || '')) break;
+          if (el) {
+            if (el.disabled || el.getAttribute('aria-disabled') === 'true') { if (Date.now() - from > 2000) post({ type: 'unavailable' }); }
+            // Spotify turns its button only once the sound starts: a second press before that cancels the first.
+            else if (Date.now() - lastPress.at > 3500 || lastPress.url !== url) { lastPress = { at: Date.now(), url }; el.click(); break; }
+          }
+          await new Promise(r => setTimeout(r, 70));
+        }
+        break;
+      }
+      case 'takeover': {
+        // Spotify plays an account on one device at a time. When its bar names another one ("Playing on LOQ": the
+        // Spotify app), this page's buttons only steer that device. "This browser" in its device list brings the
+        // sound here, where Cueflow sets its volume.
+        if (SITE.id !== 'spotifyweb') break;
+        const bar = $('[data-testid=now-playing-bar]');
+        const elsewhere = bar && [...bar.querySelectorAll('button')].some(b => /відтворюється на|playing on|воспроизводится на|lecture sur|wiedergabe auf|reproduciendo en/i.test(b.innerText || ''));
+        if (!elsewhere) { post({ type: 'takeover', done: bar ? 'plays here already' : 'no player bar yet' }); break; }
+        const pick = [...document.querySelectorAll('footer button, [data-testid=now-playing-bar] button')].find(b => /пристр|device|устройств|appareil|gerät|dispositivo/i.test(b.getAttribute('aria-label') || ''));
+        if (!pick) { post({ type: 'takeover', done: 'no device button' }); break; }
+        const rows = () => [...document.querySelectorAll('[data-testid=device-picker-row-sidepanel]')];
+        // The button toggles the device list: pressed means it is open already, and a press would close it.
+        if (!rows().length && pick.getAttribute('aria-pressed') !== 'true') pick.click();
+        let done = 'no row for this browser';
+        for (let i = 0; i < 40; i++) {
+          const me = rows().find(r => /цей браузер|this (web )?browser|этот браузер|ce navigateur|dieser browser|este navegador/i.test(r.innerText || ''));
+          if (me) { me.click(); done = 'pressed'; break; }
+          await new Promise(r => setTimeout(r, 100));
+        }
+        post({ type: 'takeover', done });
+        break;
+      }
+      case 'like':
+      case 'unlike': {
+        const want = cmd.cmd === 'like';
+        if (SITE.liked && SITE.liked() !== want) { if (!want && SITE.unlike) SITE.unlike(); else click(SITE.like()); }
+        break;
+      }
+    }
+    schedule();
+  };
+
+  window.chrome.webview.addEventListener('message', (e) => {
+    const cmd = e.data;
+    if (cmd && typeof cmd === 'object' && cmd.cmd) run(cmd).catch(() => { });
+  });
+})();
+""";
+}

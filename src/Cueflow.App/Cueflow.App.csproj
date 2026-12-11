@@ -1,0 +1,62 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!-- 10.0.19041 gives the WinRT projections (SMTC); runs on Windows 10 1809+ and Windows 11. -->
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <UseWindowsForms>true</UseWindowsForms>
+    <UseWPF>true</UseWPF>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <AssemblyName>Cueflow</AssemblyName>
+    <RootNamespace>Cueflow</RootNamespace>
+    <Version>0.5.0</Version>
+    <ApplicationIcon>Assets\cueflow.ico</ApplicationIcon>
+    <!-- Windows x64 only: without this, NuGet natives for every OS land in the output (330 MB of ONNX Runtime alone). -->
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+
+    <!-- Keep the footprint small: workstation GC, no background GC thread, trimmed heap. -->
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+    <TieredPGO>true</TieredPGO>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Give memory back to Windows sooner: a background app, not a server. -->
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="5" />
+    <RuntimeHostConfigurationOption Include="System.GC.RetainVM" Value="false" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.11" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+    <PackageReference Include="NAudio.Vorbis" Version="1.5.0" />
+    <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
+    <PackageReference Include="TagLibSharp" Version="2.3.0" />
+    <PackageReference Include="Vortice.D3DCompiler" Version="3.8.3" />
+    <PackageReference Include="Vortice.Direct3D11" Version="3.8.3" />
+    <PackageReference Include="Vortice.DirectComposition" Version="3.8.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- WinForms and WPF share type names (Color, Point, Application...): import them per file instead. -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+    <Using Include="System.IO" />
+    <Using Include="System.Net.Http" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="Assets\cueflow.ico" Link="cueflow.ico" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="Assets\themes.json" LogicalName="Cueflow.Assets.themes.json" />
+    <EmbeddedResource Include="Assets\cueflow.ico" LogicalName="Cueflow.Assets.cueflow.ico" />
+    <EmbeddedResource Include="Glass\LiquidGlass.hlsl" LogicalName="Cueflow.Glass.LiquidGlass.hlsl" />
+    <EmbeddedResource Include="Stage\web\*.*" LogicalName="Cueflow.Stage.web.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Localization\*.json" LogicalName="Cueflow.Localization.%(Filename).json" />
+  </ItemGroup>
+
+</Project>

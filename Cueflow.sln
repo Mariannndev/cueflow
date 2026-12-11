@@ -1,0 +1,36 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{649A0F66-FE10-44AC-9DA1-BCE0B9C64A09}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Cueflow.App", "src\Cueflow.App\Cueflow.App.csproj", "{6B852BD8-ECB7-490E-84ED-E497753509D2}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tools", "tools", "{0B88F371-AAA8-4E47-A00E-A5A356C7BAF9}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LicenseTool", "tools\LicenseTool\LicenseTool.csproj", "{2297342C-47BC-41BD-9EB6-34ED94B8A434}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{6B852BD8-ECB7-490E-84ED-E497753509D2}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6B852BD8-ECB7-490E-84ED-E497753509D2}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6B852BD8-ECB7-490E-84ED-E497753509D2}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6B852BD8-ECB7-490E-84ED-E497753509D2}.Release|Any CPU.Build.0 = Release|Any CPU
+		{2297342C-47BC-41BD-9EB6-34ED94B8A434}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{2297342C-47BC-41BD-9EB6-34ED94B8A434}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{2297342C-47BC-41BD-9EB6-34ED94B8A434}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{2297342C-47BC-41BD-9EB6-34ED94B8A434}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{6B852BD8-ECB7-490E-84ED-E497753509D2} = {649A0F66-FE10-44AC-9DA1-BCE0B9C64A09}
+		{2297342C-47BC-41BD-9EB6-34ED94B8A434} = {0B88F371-AAA8-4E47-A00E-A5A356C7BAF9}
+	EndGlobalSection
+EndGlobal

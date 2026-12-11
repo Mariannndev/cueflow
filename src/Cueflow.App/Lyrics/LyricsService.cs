@@ -1,0 +1,568 @@
+using System.Globalization;
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using Cueflow.Core;
+
+namespace Cueflow.Lyrics;
+
+/// <summary>What is playing, as far as lyrics are concerned.</summary>
+internal sealed record LyricsQuery(string Title, string Artist, string Album, TimeSpan Duration, string? LocalPath = null, string? Site = null)
+{
+    public string Key => LyricsService.MakeKey(Artist, Title);
+}
+
+/// <summary>An alternative version offered by "Other lyrics".</summary>
+internal sealed record LyricsCandidate(string Source, string Label, bool Synced, Func<CancellationToken, Task<LyricsDoc?>> Load, TimeSpan? Duration = null)
+{
+    /// <summary>Within LRCLIB's ±3 s of the playing song (the dialog marks these as matches).</summary>
+    public bool DurationMatches(TimeSpan song) => Duration is { } d && song > TimeSpan.Zero && (d - song).Duration() <= LyricsService.DurationTolerance;
+}
+
+/// <summary>
+/// Lyrics cascade: local cache (SQLite) → files next to local tracks / embedded tags → LRCLIB →
+/// lyrics captured from the streaming service (Amazon Music) → the services' own lyrics (Spotify, YouTube Music). Synced lyrics win over plain
+/// text from an earlier source. Network sources run with short timeouts; misses are cached for 2 days.
+/// </summary>
+internal sealed class LyricsService
+{
+    private static readonly HttpClient Http = CreateHttp();
+    private static readonly TimeSpan MissRetry = TimeSpan.FromDays(2);
+
+    private readonly AppDatabase _db;
+    private readonly object _capturedGate = new();
+    private readonly List<(DateTime At, string Site, LyricsDoc Doc)> _captured = new();
+
+    public LyricsService(AppDatabase db) => _db = db;
+
+    // ---------- search by words ----------
+
+    private static readonly Regex TimeTags = new(@"\[\d+:\d+(?:[.:]\d+)?\]|<\d+:\d+(?:[.:]\d+)?>", RegexOptions.Compiled);
+    private static readonly Regex Spaces = new(@"[^\p{L}\p{N}]+", RegexOptions.Compiled);
+    private static string Plain(string s) => Spaces.Replace(s.ToLowerInvariant().Replace('ё', 'е'), " ").Trim();
+
+    /// <summary>Songs whose cached words hold <paramref name="words"/>, with the line where they stand.</summary>
+    public List<(string Key, string Line)> FindByWords(string words, int max)
+    {
+        var want = Plain(words);
+        var found = new List<(string, string)>();
+        if (want.Length < 6) return found;
+        foreach (var (key, content) in _db.AllLyricsTexts())
+        {
+            var text = TimeTags.Replace(content, "");
+            if (!Plain(text).Contains(want, StringComparison.Ordinal)) continue;
+            var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var first = Plain(want.Split(' ')[0]);
+            var line = lines.FirstOrDefault(l => Plain(l).Contains(want)) ?? lines.FirstOrDefault(l => Plain(l).Contains(first)) ?? "";
+            found.Add((key, line));
+            if (found.Count >= max) break;
+        }
+        return found;
+    }
+
+    /// <summary>
+    /// Fetches the words of a song that has none cached, from LRCLIB only, so that the search by words knows it.
+    /// Returns false when there was nothing to do.
+    /// </summary>
+    public async Task<bool> PrefetchAsync(string artist, string title, TimeSpan duration, CancellationToken ct)
+    {
+        var q = new LyricsQuery(title, artist, "", duration);
+        if (string.IsNullOrWhiteSpace(title) || _db.HasLyrics(q.Key)) return false;
+        var doc = await LrclibGetAsync(q, ct) ?? await LrclibSearchBestAsync(q, ct);
+        if (doc is { Instrumental: true }) _db.PutLyrics(q.Key, "instrumental", doc.SourceId, false, "", false);
+        else if (doc is { Lines.Count: > 0 }) Save(q.Key, doc, chosen: false);
+        else _db.PutLyrics(q.Key, Unasked, null, false, "", false); // LRCLIB has none: the services may still have them
+        return true;
+    }
+
+    /// <summary>The words the music services show on their own pages (plain text).</summary>
+    public Func<LyricsQuery, CancellationToken, Task<string?>>? FromServices { get; set; }
+
+    // Misses from before the services' own pages were read are called "none": those songs are looked up again.
+    private const string Miss = "none2";
+    /// <summary>Only LRCLIB was asked (in the background): not a miss, the full cascade still runs when the song plays.</summary>
+    private const string Unasked = "lrclib-none";
+
+    private static HttpClient CreateHttp()
+    {
+        var h = new HttpClient(new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All }) { Timeout = TimeSpan.FromSeconds(10) };
+        // LRCLIB asks clients to identify themselves; no personal data goes here.
+        h.DefaultRequestHeaders.UserAgent.ParseAdd("Cueflow/0.5 (+https://lrclib.net)");
+        return h;
+    }
+
+    // ---------- keys / timing ----------
+
+    public static string MakeKey(string artist, string title) => Normalize(FirstArtist(artist)) + "|" + Normalize(title);
+
+    private static readonly Regex Noise = new(
+        @"\s*[\(\[](?:feat\.?|ft\.?|with|prod\.?|official|lyric|audio|video|visualizer|remaster|live|explicit|clean|radio edit|\d{4} remaster)[^\)\]]*[\)\]]" +
+        @"|\s+-\s+(?:remaster(?:ed)?|\d{4} remaster|live|radio edit|single version|mono|stereo).*$" +
+        @"|\s+(?:feat\.?|ft\.?)\s.*$",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    public static string Normalize(string s)
+    {
+        s = Noise.Replace(s ?? "", "");
+        s = s.Normalize(NormalizationForm.FormKC).ToLowerInvariant();
+        var sb = new StringBuilder(s.Length);
+        foreach (var c in s)
+            if (char.IsLetterOrDigit(c)) sb.Append(c);
+            else if (sb.Length > 0 && sb[^1] != ' ') sb.Append(' ');
+        return sb.ToString().Trim();
+    }
+
+    private static string FirstArtist(string artist) =>
+        Regex.Split(artist ?? "", @"\s*(?:,|&|;| x | feat\.? | ft\.? | and | і | и )\s*", RegexOptions.IgnoreCase)[0];
+
+    public int GetSongOffset(string key) => _db.GetOffset(key);
+    public void SetSongOffset(string key, int ms) => _db.SetOffset(key, ms);
+
+    public int GlobalOffset
+    {
+        get => int.TryParse(_db.GetSetting("lyrics.globalOffsetMs"), out var v) ? v : 0;
+        set => _db.SetSetting("lyrics.globalOffsetMs", value.ToString(CultureInfo.InvariantCulture));
+    }
+
+    // ---------- cascade ----------
+
+    public async Task<LyricsDoc> GetAsync(LyricsQuery q, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(q.Title)) return LyricsDoc.Empty;
+        var key = q.Key;
+
+        var cached = _db.GetLyrics(key);
+        if (cached is not null && cached.Source != "none" && cached.Source != Unasked && (cached.Source != Miss || DateTime.UtcNow - cached.Fetched < MissRetry))
+        {
+            if (cached.Source == Miss) return LyricsDoc.Empty;
+            var doc = Lrc.Parse(cached.Content, cached.Source, cached.SourceId);
+            if (cached.Source == "instrumental") doc = doc with { Instrumental = true };
+            // A plain-text hit is retried for synced lyrics occasionally (LRCLIB grows every day).
+            if (cached.Chosen || doc.Synced || DateTime.UtcNow - cached.Fetched < MissRetry) return doc;
+        }
+
+        LyricsDoc? plain = null;
+        foreach (var source in Sources(q))
+        {
+            ct.ThrowIfCancellationRequested();
+            LyricsDoc? doc;
+            try { doc = await source(ct); }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex) { Log.Warn($"Lyrics source failed: {ex.Message}"); continue; }
+            if (doc is null) continue;
+            if (doc.Instrumental)
+            {
+                _db.PutLyrics(key, "instrumental", doc.SourceId, false, "", false);
+                return doc;
+            }
+            if (doc.Lines.Count == 0) continue;
+            if (doc.Synced)
+            {
+                Save(key, doc, chosen: false);
+                return doc;
+            }
+            plain ??= doc;
+            if (doc.Source == "service") break;
+        }
+
+        if (plain is not null)
+        {
+            Save(key, plain, chosen: false);
+            return plain;
+        }
+        _db.PutLyrics(key, Miss, null, false, "", false);
+        return LyricsDoc.Empty;
+    }
+
+    /// <summary>The user picked a version in "Other lyrics": it sticks for this song.</summary>
+    public void Choose(LyricsQuery q, LyricsDoc doc) => Save(q.Key, doc, chosen: true);
+
+    /// <summary>Cache a version that arrived on its own (lyrics captured from the service).</summary>
+    public void Remember(LyricsQuery q, LyricsDoc doc) => Save(q.Key, doc, chosen: false);
+
+    /// <summary>Forget the cached version (next lookup goes to the network again).</summary>
+    public void Forget(LyricsQuery q) => _db.DeleteLyrics(q.Key);
+
+    private void Save(string key, LyricsDoc doc, bool chosen) =>
+        _db.PutLyrics(key, doc.Source, doc.SourceId, doc.Synced, doc.ToText(), chosen);
+
+    private IEnumerable<Func<CancellationToken, Task<LyricsDoc?>>> Sources(LyricsQuery q)
+    {
+        if (q.LocalPath is { } path) yield return _ => Task.FromResult(FromLocalFile(path));
+        yield return ct => LrclibGetAsync(q, ct);
+        yield return ct => LrclibSearchBestAsync(q, ct);
+        yield return _ => Task.FromResult(Captured(q));
+        if (FromServices is { } services)
+            yield return async ct => await services(q, ct) is { Length: > 0 } text ? Lrc.ParsePlain(text, "service") : null;
+        // Genius answers programs with 403 now: it is only asked from "Other lyrics", and its page opens in the browser.
+    }
+
+    // ---------- local ----------
+
+    /// <summary>
+    /// Local lyrics, best first: ID3 SYLT (synced, embedded) → an .lrc next to the file → USLT / the tag's lyrics
+    /// field (plain, or LRC text that some taggers store there). Plain hits still let the cascade look for synced ones.
+    /// </summary>
+    internal static LyricsDoc? FromLocalFile(string audioPath)
+    {
+        LyricsDoc? plain = null;
+        TagLib.File? file = null;
+        try { file = TagLib.File.Create(audioPath); }
+        catch (Exception ex) { Log.Info($"Lyrics tags unreadable ({Path.GetFileName(audioPath)}): {ex.Message}"); }
+        try
+        {
+            if (file?.GetTag(TagLib.TagTypes.Id3v2) is TagLib.Id3v2.Tag id3)
+            {
+                var sylt = id3.GetFrames<TagLib.Id3v2.SynchronisedLyricsFrame>()
+                    .Where(f => f.Text is { Length: > 0 } && f.Type is TagLib.Id3v2.SynchedTextType.Lyrics or TagLib.Id3v2.SynchedTextType.Other)
+                    .OrderByDescending(f => f.Text.Length).FirstOrDefault();
+                if (sylt is not null && FromSylt(sylt, file.Properties?.AudioSampleRate ?? 44100, audioPath) is { Lines.Count: > 0 } synced)
+                    return synced;
+                foreach (var uslt in id3.GetFrames<TagLib.Id3v2.UnsynchronisedLyricsFrame>())
+                    if (!string.IsNullOrWhiteSpace(uslt.Text) && Lrc.Parse(uslt.Text, "tags (USLT)", audioPath) is { Lines.Count: > 0 } d)
+                    {
+                        if (d.Synced) return d;
+                        plain ??= d;
+                    }
+            }
+            var lrc = Path.ChangeExtension(audioPath, ".lrc");
+            if (File.Exists(lrc))
+            {
+                var doc = Lrc.Parse(File.ReadAllText(lrc), "file", lrc);
+                if (doc.Synced && doc.Lines.Count > 0) return doc;
+                if (doc.Lines.Count > 0) plain ??= doc;
+            }
+            var text = file?.Tag.Lyrics;
+            if (!string.IsNullOrWhiteSpace(text) && Lrc.Parse(text, "tags", audioPath) is { Lines.Count: > 0 } t)
+            {
+                if (t.Synced) return t;
+                plain ??= t;
+            }
+        }
+        catch (Exception ex) { Log.Info($"Local lyrics ({Path.GetFileName(audioPath)}): {ex.Message}"); }
+        finally { file?.Dispose(); }
+        return plain;
+    }
+
+    /// <summary>
+    /// SYLT → lines. Entries are either whole lines or syllables/words where a leading line break starts a new line
+    /// (that form keeps the word timings, so the styles can fill word by word).
+    /// </summary>
+    private static LyricsDoc? FromSylt(TagLib.Id3v2.SynchronisedLyricsFrame f, int sampleRate, string path)
+    {
+        TimeSpan At(long t) => f.Format == TagLib.Id3v2.TimestampFormat.AbsoluteMpegFrames
+            ? TimeSpan.FromSeconds(t * 1152.0 / Math.Max(8000, sampleRate))
+            : TimeSpan.FromMilliseconds(t);
+        var entries = f.Text.Where(e => e.Text is not null).OrderBy(e => e.Time).ToList();
+        if (entries.Count == 0) return null;
+        bool wordMode = entries.Skip(1).Any(e => IsBreak(e.Text)) && entries.Any(e => !IsBreak(e.Text));
+        var lines = new List<LyricLine>();
+        if (!wordMode)
+        {
+            foreach (var e in entries)
+            {
+                var (main, adlibs) = Lrc.SplitAdlibs(e.Text.Trim());
+                lines.Add(new LyricLine(At(e.Time), main, adlibs));
+            }
+        }
+        else
+        {
+            var words = new List<LyricWord>();
+            TimeSpan start = TimeSpan.Zero;
+            void Flush()
+            {
+                if (words.Count == 0) return;
+                var text = string.Concat(words.Select(w => w.Text)).Trim();
+                var (main, adlibs) = Lrc.SplitAdlibs(text);
+                lines.Add(new LyricLine(start, main, adlibs, adlibs.Count == 0 ? words.ToList() : null));
+                words.Clear();
+            }
+            foreach (var e in entries)
+            {
+                var t = e.Text.Replace("\r", "");
+                if (IsBreak(t) || words.Count == 0) { Flush(); start = At(e.Time); t = t.TrimStart('\n'); }
+                if (t.Length > 0) words.Add(new LyricWord(At(e.Time), t));
+            }
+            Flush();
+        }
+        lines.Sort((a, b) => a.Time.CompareTo(b.Time));
+        return lines.Count == 0 ? null : new LyricsDoc(lines, true, "tags (SYLT)", path);
+    }
+
+    private static bool IsBreak(string s) => s.StartsWith('\n') || s.StartsWith('\r');
+
+    // ---------- service-embedded (Amazon Music, via the extension) ----------
+
+    /// <summary>Called with the raw JSON the extension captured. Extracts timed lines, whatever the shape.</summary>
+    public LyricsDoc? AddCaptured(string site, JsonNode payload)
+    {
+        var lines = new List<LyricLine>();
+        Walk(payload, lines);
+        if (lines.Count < 3) return null;
+        lines.Sort((a, b) => a.Time.CompareTo(b.Time));
+        var doc = new LyricsDoc(lines, true, site == "amazon" ? "Amazon Music" : site);
+        lock (_capturedGate)
+        {
+            _captured.Add((DateTime.UtcNow, site, doc));
+            if (_captured.Count > 4) _captured.RemoveAt(0);
+        }
+        return doc;
+    }
+
+    private LyricsDoc? Captured(LyricsQuery q)
+    {
+        if (q.Site is null) return null;
+        lock (_capturedGate)
+        {
+            // The site fetches lyrics right when a track starts; accept only a fresh capture from that site.
+            var hit = _captured.LastOrDefault(c => c.Site == q.Site && DateTime.UtcNow - c.At < TimeSpan.FromSeconds(90));
+            return hit.Doc;
+        }
+    }
+
+    private static readonly string[] TimeKeys = { "startTime", "start", "startTimeMs", "time", "timestamp", "begin", "offset" };
+    private static readonly string[] TextKeys = { "text", "line", "words", "lyric", "content" };
+
+    private static void Walk(JsonNode? node, List<LyricLine> into)
+    {
+        switch (node)
+        {
+            case JsonArray arr:
+                foreach (var item in arr) Walk(item, into);
+                break;
+            case JsonObject obj:
+                double? time = null;
+                string? text = null;
+                foreach (var k in TimeKeys)
+                    if (obj[k] is JsonValue v && v.TryGetValue<double>(out var d)) { time = d; break; }
+                foreach (var k in TextKeys)
+                    if (obj[k] is JsonValue v && v.TryGetValue<string>(out var s)) { text = s; break; }
+                if (time is double t && text is not null)
+                {
+                    // Milliseconds unless the numbers are clearly seconds.
+                    var ts = t > 36000 ? TimeSpan.FromMilliseconds(t) : TimeSpan.FromSeconds(t);
+                    var (main, adlibs) = Lrc.SplitAdlibs(text.Trim());
+                    into.Add(new LyricLine(ts, main, adlibs));
+                    return;
+                }
+                foreach (var (_, child) in obj) Walk(child, into);
+                break;
+        }
+    }
+
+    // ---------- LRCLIB ----------
+
+    private sealed record LrclibHit(long Id, string TrackName, string ArtistName, string? AlbumName, double? Duration, bool Instrumental, string? PlainLyrics, string? SyncedLyrics);
+
+    private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
+
+    private static LyricsDoc? ToDoc(LrclibHit h)
+    {
+        if (h.Instrumental) return new LyricsDoc(Array.Empty<LyricLine>(), false, "LRCLIB", h.Id.ToString(), h.TrackName, h.ArtistName, Instrumental: true);
+        if (!string.IsNullOrWhiteSpace(h.SyncedLyrics)) return Lrc.ParseLrc(h.SyncedLyrics, "LRCLIB", h.Id.ToString()) with { Title = h.TrackName, Artist = h.ArtistName };
+        if (!string.IsNullOrWhiteSpace(h.PlainLyrics)) return Lrc.ParsePlain(h.PlainLyrics, "LRCLIB", h.Id.ToString()) with { Title = h.TrackName, Artist = h.ArtistName };
+        return null;
+    }
+
+    private static async Task<LyricsDoc?> LrclibGetAsync(LyricsQuery q, CancellationToken ct)
+    {
+        if (q.Duration <= TimeSpan.Zero) return null; // /get needs the duration to match
+        // With the album first (exact signature), then without it: streaming services often name albums differently.
+        foreach (var album in string.IsNullOrWhiteSpace(q.Album) ? new string?[] { null } : new string?[] { q.Album, null })
+        {
+            var url = "https://lrclib.net/api/get" +
+                      $"?track_name={Uri.EscapeDataString(q.Title)}&artist_name={Uri.EscapeDataString(FirstArtist(q.Artist))}" +
+                      (album is null ? "" : $"&album_name={Uri.EscapeDataString(album)}") +
+                      $"&duration={(int)Math.Round(q.Duration.TotalSeconds)}";
+            using var resp = await Http.GetAsync(url, ct);
+            if (resp.StatusCode == HttpStatusCode.NotFound) continue;
+            resp.EnsureSuccessStatusCode();
+            var hit = await JsonSerializer.DeserializeAsync<LrclibHit>(await resp.Content.ReadAsStreamAsync(ct), Json, ct);
+            if (hit is not null && ToDoc(hit) is { } doc) return doc;
+        }
+        return null;
+    }
+
+    /// <summary>LRCLIB "/api/get" matches within ±2 s; search results are accepted within this window.</summary>
+    internal static readonly TimeSpan DurationTolerance = TimeSpan.FromSeconds(3);
+
+    /// <summary>Same song by normalized title and (first) artist; tolerates "feat." and remaster suffixes.</summary>
+    private static bool SameSong(LrclibHit h, string nt, string na)
+    {
+        var ht = Normalize(h.TrackName);
+        var ha = Normalize(h.ArtistName);
+        bool title = ht == nt || (nt.Length >= 4 && (ht.StartsWith(nt + " ") || nt.StartsWith(ht + " ")) && Math.Min(ht.Length, nt.Length) >= 4);
+        bool artist = na.Length == 0 || ha.Contains(na) || (ha.Length >= 3 && na.Contains(ha));
+        return title && artist;
+    }
+
+    private static async Task<List<LrclibHit>> LrclibSearchAsync(string? title, string? artist, string? free, CancellationToken ct)
+    {
+        var url = free is not null
+            ? $"https://lrclib.net/api/search?q={Uri.EscapeDataString(free)}"
+            : $"https://lrclib.net/api/search?track_name={Uri.EscapeDataString(title!)}&artist_name={Uri.EscapeDataString(artist!)}";
+        using var resp = await Http.GetAsync(url, ct);
+        resp.EnsureSuccessStatusCode();
+        return await JsonSerializer.DeserializeAsync<List<LrclibHit>>(await resp.Content.ReadAsStreamAsync(ct), Json, ct) ?? new();
+    }
+
+    private static async Task<LyricsDoc?> LrclibSearchBestAsync(LyricsQuery q, CancellationToken ct)
+    {
+        var nt = Normalize(q.Title);
+        var na = Normalize(FirstArtist(q.Artist));
+        LrclibHit? Pick(IEnumerable<LrclibHit> hits) => hits
+            .Where(h => SameSong(h, nt, na) && !h.Instrumental)
+            .Where(h => q.Duration <= TimeSpan.Zero || Math.Abs((h.Duration ?? 0) - q.Duration.TotalSeconds) <= DurationTolerance.TotalSeconds)
+            .OrderByDescending(h => !string.IsNullOrWhiteSpace(h.SyncedLyrics))
+            .ThenBy(h => q.Duration > TimeSpan.Zero ? Math.Abs((h.Duration ?? 0) - q.Duration.TotalSeconds) : 0)
+            .FirstOrDefault();
+
+        // Field search first; the free-text "q=" search catches titles stored with extra words or other spellings.
+        var best = Pick(await LrclibSearchAsync(Noise.Replace(q.Title, ""), FirstArtist(q.Artist), null, ct));
+        if (best is null || string.IsNullOrWhiteSpace(best.SyncedLyrics))
+        {
+            var free = Pick(await LrclibSearchAsync(null, null, $"{FirstArtist(q.Artist)} {Noise.Replace(q.Title, "")}".Trim(), ct));
+            if (free is not null && (best is null || !string.IsNullOrWhiteSpace(free.SyncedLyrics))) best = free;
+        }
+        return best is null ? null : ToDoc(best);
+    }
+
+    // ---------- Genius ----------
+
+    private sealed record GeniusHit(string Title, string Artist, string Url);
+
+    private static bool _geniusRefused;
+
+    private static async Task<List<GeniusHit>> GeniusSearchAsync(string query, CancellationToken ct)
+    {
+        if (_geniusRefused) return new();
+        using var resp = await Http.GetAsync($"https://genius.com/api/search/song?per_page=8&q={Uri.EscapeDataString(query)}", ct);
+        if (!resp.IsSuccessStatusCode)
+        {
+            Log.Warn($"Genius search: HTTP {(int)resp.StatusCode}");
+            if ((int)resp.StatusCode is 401 or 403) _geniusRefused = true; // not asked again until the next start
+            return new();
+        }
+        var root = JsonNode.Parse(await resp.Content.ReadAsStringAsync(ct));
+        var list = new List<GeniusHit>();
+        foreach (var section in root?["response"]?["sections"] as JsonArray ?? new JsonArray())
+        foreach (var hit in section?["hits"] as JsonArray ?? new JsonArray())
+        {
+            var r = hit?["result"];
+            var url = r?["url"]?.GetValue<string>();
+            if (url is null || !url.EndsWith("-lyrics")) continue;
+            list.Add(new GeniusHit(r?["title"]?.GetValue<string>() ?? "", r?["primary_artist"]?["name"]?.GetValue<string>() ?? "", url));
+        }
+        return list;
+    }
+
+    private static async Task<LyricsDoc?> GeniusPageAsync(GeniusHit hit, CancellationToken ct)
+    {
+        var html = await Http.GetStringAsync(hit.Url, ct);
+        var text = GeniusHtml.ExtractLyrics(html);
+        return string.IsNullOrWhiteSpace(text) ? null : Lrc.ParsePlain(text, "Genius", hit.Url) with { Title = hit.Title, Artist = hit.Artist };
+    }
+
+    // ---------- "Other lyrics" ----------
+
+    /// <summary>Alternatives for the song (or for a manual search when <paramref name="manual"/> is given).</summary>
+    public async Task<IReadOnlyList<LyricsCandidate>> AlternativesAsync(LyricsQuery q, string? manual, CancellationToken ct)
+    {
+        var result = new List<LyricsCandidate>();
+        if (manual is null && q.LocalPath is { } path && FromLocalFile(path) is { } local)
+            result.Add(new LyricsCandidate(local.Source, Path.GetFileName(local.SourceId ?? path), local.Synced, _ => Task.FromResult<LyricsDoc?>(local)));
+        if (manual is null && Captured(q) is { } cap)
+            result.Add(new LyricsCandidate(cap.Source, $"{q.Artist} — {q.Title}", true, _ => Task.FromResult<LyricsDoc?>(cap)));
+
+        var lrclib = LrclibSearchAsync(manual is null ? q.Title : null, manual is null ? FirstArtist(q.Artist) : null, manual, ct);
+        var genius = GeniusSearchAsync(manual ?? $"{FirstArtist(q.Artist)} {Noise.Replace(q.Title, "")}", ct);
+        try
+        {
+            // Results that fit the playing song (duration ±3 s, synced) come first.
+            var hits = (await lrclib)
+                .OrderByDescending(h => q.Duration > TimeSpan.Zero && Math.Abs((h.Duration ?? 0) - q.Duration.TotalSeconds) <= DurationTolerance.TotalSeconds)
+                .ThenByDescending(h => !string.IsNullOrWhiteSpace(h.SyncedLyrics));
+            foreach (var h in hits.Take(16))
+            {
+                var doc = ToDoc(h);
+                if (doc is null || doc.Instrumental) continue;
+                var label = $"{h.ArtistName} — {h.TrackName}" + (h.AlbumName is { Length: > 0 } al ? $" · {al}" : "");
+                result.Add(new LyricsCandidate("LRCLIB", label, doc.Synced, _ => Task.FromResult<LyricsDoc?>(doc), TimeSpan.FromSeconds(h.Duration ?? 0)));
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.Warn($"LRCLIB search failed: {ex.Message}"); }
+        try
+        {
+            foreach (var h in (await genius).Take(6))
+                result.Add(new LyricsCandidate("Genius", $"{h.Artist} — {h.Title}", false, c => GeniusPageAsync(h, c)));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.Warn($"Genius search failed: {ex.Message}"); }
+        return result;
+    }
+}
+
+/// <summary>Pulls the lyric text out of a Genius song page (the data-lyrics-container divs).</summary>
+internal static class GeniusHtml
+{
+    private static readonly Regex Tag = new(@"<(/?)([a-zA-Z0-9]+)([^>]*)>", RegexOptions.Compiled);
+
+    public static string ExtractLyrics(string html)
+    {
+        var sb = new StringBuilder();
+        int pos = 0;
+        while ((pos = html.IndexOf("data-lyrics-container=\"true\"", pos, StringComparison.Ordinal)) >= 0)
+        {
+            int start = html.IndexOf('>', pos) + 1;
+            if (start <= 0) break;
+            int depth = 1;
+            var m = Tag.Match(html, start);
+            int end = html.Length;
+            while (m.Success)
+            {
+                var name = m.Groups[2].Value.ToLowerInvariant();
+                bool selfClosing = m.Groups[3].Value.EndsWith("/") || name is "br" or "img" or "hr";
+                if (name == "div" && !selfClosing) depth += m.Groups[1].Value == "/" ? -1 : 1;
+                if (depth == 0) { end = m.Index; break; }
+                m = m.NextMatch();
+            }
+            sb.Append(ToText(html[start..end])).Append('\n');
+            pos = end;
+        }
+        return Regex.Replace(sb.ToString(), @"\n{3,}", "\n\n").Trim();
+    }
+
+    private static string ToText(string fragment)
+    {
+        fragment = Regex.Replace(fragment, @"<!--.*?-->", "", RegexOptions.Singleline);
+        // Genius puts the song header / annotations in elements excluded from the lyrics (nested divs).
+        fragment = RemoveElements(fragment, "data-exclude-from-selection=\"true\"");
+        fragment = Regex.Replace(fragment, @"<br\s*/?>", "\n", RegexOptions.IgnoreCase);
+        fragment = Tag.Replace(fragment, "");
+        return WebUtility.HtmlDecode(fragment);
+    }
+
+    /// <summary>Removes every element whose opening tag contains <paramref name="marker"/>, children included.</summary>
+    private static string RemoveElements(string html, string marker)
+    {
+        int at;
+        while ((at = html.IndexOf(marker, StringComparison.Ordinal)) >= 0)
+        {
+            int open = html.LastIndexOf('<', at);
+            if (open < 0) break;
+            var m = Tag.Match(html, open);
+            if (!m.Success || m.Index != open) break;
+            var name = m.Groups[2].Value;
+            int depth = 0, end = html.Length;
+            for (var t = m; t.Success; t = t.NextMatch())
+            {
+                if (!t.Groups[2].Value.Equals(name, StringComparison.OrdinalIgnoreCase) || t.Groups[3].Value.EndsWith("/")) continue;
+                depth += t.Groups[1].Value == "/" ? -1 : 1;
+                if (depth == 0) { end = t.Index + t.Length; break; }
+            }
+            html = html[..open] + html[end..];
+        }
+        return html;
+    }
+}

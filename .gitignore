@@ -1,0 +1,22 @@
+# Build output
+bin/
+obj/
+dist/
+*.user
+.vs/
+.vscode/
+
+# Local notes, recordings and screenshots with personal data
+docs/features/
+docs/plans/
+docs/ideas.md
+docs/*.webm
+
+# Never commit keys or local data
+*.pem
+*.pfx
+*.key
+*.dat
+*.db
+*.log
+config.json
