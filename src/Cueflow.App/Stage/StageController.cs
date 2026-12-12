@@ -425,8 +425,9 @@ internal sealed partial class StageController : IDisposable
             ["volume"] = _playback.Volume,
             ["rate"] = _players?.Rate ?? 1,
             ["fx"] = _effects?.Current.Enabled ?? false,
-            ["ownFile"] = _media.IsLocalActive,
             ["fxLimited"] = _players?.FxLimited ?? false,
+            ["sleep"] = _sleep?.Left(DateTime.UtcNow),
+            ["sleepChoice"] = _sleep?.Choice ?? 0,
             ["liked"] = _playback.Liked,
             ["service"] = Service(),
             ["platforms"] = Platforms(),
@@ -655,7 +656,7 @@ internal sealed partial class StageController : IDisposable
             case "settings": SettingsRequested?.Invoke(); break;
             case "accounts": AccountsRequested?.Invoke(); break;
             case "fx": OnEffectsCommand(m); break;
-            case "moment": OnMomentCommand(m); break;
+            case "sleep": OnSleepCommand(m); break;
             case "lib": _ = ShowLibraryAsync(Text("source") ?? ""); break;
             case "libOpen": _sentList = null; _ = OpenListAsync(Text("url") ?? ""); break;
             case "libClose": _openList = null; break;

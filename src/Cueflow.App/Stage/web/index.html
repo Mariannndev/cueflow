@@ -23,7 +23,7 @@
   <symbol id="i-search" viewBox="0 0 24 24"><circle class="s" cx="11" cy="11" r="7.5"/><path class="s" d="m20.5 20.5-4.2-4.2"/></symbol>
   <symbol id="i-text" viewBox="0 0 24 24"><path class="s" d="M4 6h16"/><path class="s" d="M8 12h8"/><path class="s" d="M6 18h12"/></symbol>
   <symbol id="i-look" viewBox="0 0 24 24"><path class="s" d="M4 7V4h16v3"/><path class="s" d="M12 4v16"/><path class="s" d="M9 20h6"/></symbol>
-  <symbol id="i-cut" viewBox="0 0 24 24"><circle class="s" cx="6" cy="6" r="3"/><path class="s" d="M8.12 8.12 12 12"/><path class="s" d="M20 4 8.12 15.88"/><circle class="s" cx="6" cy="18" r="3"/><path class="s" d="M14.8 14.8 20 20"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path class="s" d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
   <symbol id="i-fx" viewBox="0 0 24 24"><path class="s" d="M10 8h4"/><path class="s" d="M12 21v-9"/><path class="s" d="M12 8V3"/><path class="s" d="M17 16h4"/><path class="s" d="M19 12V3"/><path class="s" d="M19 21v-5"/><path class="s" d="M3 14h4"/><path class="s" d="M5 10V3"/><path class="s" d="M5 21v-7"/></symbol>
   <symbol id="i-exit" viewBox="0 0 24 24"><path class="s" d="M6 6l12 12"/><path class="s" d="M18 6 6 18"/></symbol>
   <symbol id="i-mini" viewBox="0 0 24 24"><path class="s" d="M21 9V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/><rect class="s" x="12" y="13" width="9" height="7" rx="1.5"/></symbol>
@@ -103,7 +103,7 @@
   </div>
   <div id="look" role="dialog" hidden></div>
   <div id="fx" role="dialog" hidden></div>
-  <div id="moment" role="dialog" hidden></div>
+  <div id="sleep" role="dialog" hidden></div>
 
   <div id="dock">
     <div id="tools">
@@ -112,7 +112,7 @@
         <button class="icon" data-act="search"><svg><use href="#i-search"/></svg></button>
         <button class="icon" data-act="queue" id="qbtn"><svg><use href="#i-queue"/></svg></button>
         <button class="icon" data-act="fx" aria-haspopup="dialog" aria-expanded="false"><svg><use href="#i-fx"/></svg></button>
-        <button class="icon" data-act="moment" aria-haspopup="dialog" aria-expanded="false"><svg><use href="#i-cut"/></svg></button>
+        <button class="icon" data-act="sleep" aria-haspopup="dialog" aria-expanded="false"><svg><use href="#i-moon"/></svg></button>
         <button class="icon" data-act="lyrics"><svg><use href="#i-text"/></svg></button>
         <button class="icon" data-act="library" id="libbtn"><svg><use href="#i-lib"/></svg></button>
         <button class="icon" data-act="history"><svg><use href="#i-history"/></svg></button>
@@ -190,7 +190,7 @@
 <script src="lists.js"></script>
 <script src="look.js"></script>
 <script src="fx.js"></script>
-<script src="moment.js"></script>
+<script src="sleep.js"></script>
 <script src="start.js"></script>
 </body>
 </html>
