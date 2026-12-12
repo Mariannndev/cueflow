@@ -23,12 +23,24 @@ internal static class WebPlayerScript
   const pressed = (el) => !!el && (el.getAttribute('aria-pressed') === 'true' || el.getAttribute('aria-checked') === 'true');
   const post = (msg) => { try { window.chrome.webview.postMessage(msg); } catch { } };
 
+  const expRe = /explicit|нецензур|ненорматив|віков|explizit|explicite|explícit|неприст|sansür|露骨|무삭제/i;
+  const hasExp = (root) => !!root && (
+    !!$('[data-testid*="explicit" i]', root) ||
+    $$('[aria-label], [title], [data-testid=tag]', root).some(s => !s.closest('a, button') && (expRe.test((s.getAttribute('aria-label') || '') + ' ' + (s.title || '')) || (s.tagName === 'SPAN' && text(s) === 'E')))
+  );
+
   const SITES = [
     {
       id: 'ytmusic', name: 'YouTube Music', host: /(^|\.)music\.youtube\.com$/,
       play: '#play-pause-button', next: '.next-button', prev: '.previous-button',
       like: () => $('ytmusic-player-bar ytmusic-like-button-renderer #button-shape-like button') || $('ytmusic-player-bar .like'),
       liked: function () { return pressed(this.like()); },
+      explicit: () => {
+        const bar = $('ytmusic-player-bar');
+        if (bar && $$('ytmusic-inline-badge-renderer', bar).some(b => /EXPLICIT/i.test(b.data?.icon?.iconType || '') || expRe.test((b.getAttribute('aria-label') || '') + ' ' + (b.querySelector('[aria-label]')?.getAttribute('aria-label') || '')))) return true;
+        const q = $('ytmusic-player-queue-item[selected]');
+        return !!(q && (q.data?.badges || []).some(b => /EXPLICIT/i.test(b?.musicInlineBadgeRenderer?.icon?.iconType || '')));
+      },
     },
     {
       id: 'soundcloud', name: 'SoundCloud', host: /(^|\.)soundcloud\.com$/,
@@ -43,6 +55,7 @@ internal static class WebPlayerScript
       play: 'music-button[icon-name="play"]', next: 'music-button[icon-name="next"]', prev: 'music-button[icon-name="previous"]',
       like: () => $('music-button[icon-name="like"], music-button[icon-name="liked"]'),
       liked: () => !!$('music-button[icon-name="liked"]'),
+      explicit: () => hasExp($('#transport, music-horizontal-item')) || /\[Explicit\]/i.test(navigator.mediaSession?.metadata?.title || ''),
     },
     {
       id: 'applemusic', name: 'Apple Music', host: /(^|\.)music\.apple\.com$/,
@@ -50,6 +63,7 @@ internal static class WebPlayerScript
       next: 'button[data-testid="next-button"], .playback-controls__next', prev: 'button[data-testid="previous-button"], .playback-controls__prev',
       like: () => $('button[data-testid="favorite-button"]'),
       liked: function () { return pressed(this.like()); },
+      explicit: () => hasExp($('amp-chrome-player, .web-chrome-playback-lcd, [class*="lcd"]')),
     },
     {
       id: 'deezer', name: 'Deezer', host: /(^|\.)deezer\.com$/,
@@ -57,6 +71,7 @@ internal static class WebPlayerScript
       next: '[data-testid="next_track_button"]', prev: '[data-testid="previous_track_button"]',
       like: () => $('[data-testid="add_to_favorite_button"], [data-testid="remove_from_favorite_button"]'),
       liked: () => !!$('[data-testid="remove_from_favorite_button"]'),
+      explicit: () => hasExp($('#page_player, [data-testid="player"]')),
     },
     {
       id: 'spotifyweb', name: 'Spotify', host: /(^|\.)open\.spotify\.com$/,
@@ -66,6 +81,7 @@ internal static class WebPlayerScript
       // On a saved track the button opens a playlist menu instead; the site's own shortcut (Alt+Shift+B) removes it.
       unlike: () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'B', code: 'KeyB', keyCode: 66, altKey: true, shiftKey: true, bubbles: true, cancelable: true })),
       liked: function () { return pressed(this.like()); },
+      explicit: () => hasExp($('[data-testid="now-playing-widget"]') || $('[data-testid="now-playing-bar"]')),
     },
   ];
   const SITE = SITES.find(s => s.host.test(location.hostname));
@@ -296,8 +312,9 @@ internal static class WebPlayerScript
   const collect = () => {
     const m = findMedia();
     const md = ms?.metadata;
-    let liked = null;
+    let liked = null, explicit = false;
     try { liked = SITE.liked ? SITE.liked() : null; } catch { liked = null; }
+    try { explicit = !!(SITE.explicit && SITE.explicit()); } catch { explicit = false; }
     const title = md?.title || (SITE.title && SITE.title()) || '';
     return {
       type: 'state',
@@ -314,6 +331,7 @@ internal static class WebPlayerScript
       rate: m ? m.playbackRate : 1,
       fxLimited: !!(m && !m.__node && !m.paused && needsGraph() && !readable(m)),
       liked,
+      explicit,
       hasMedia: !!(m || title),
       // Spotify's Canvas: the short looping video the artist set for this track (shown in the "Now playing" panel).
       canvas: SITE.id === 'spotifyweb' ? (document.querySelector('video[src*="canvaz.scdn.co"], video[src*="canvas"]')?.src || '') : '',

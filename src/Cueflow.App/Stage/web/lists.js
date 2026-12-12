@@ -3,9 +3,14 @@
 
 // ---------- long lists: only the rows in view exist ----------
 const ROW = 52;
-function VList(ul) {
+function VList(ul, playing) {
   const above = el('li', 'gap'), below = el('li', 'gap'), shown = new Map();
-  let items = [], make = null, frame = 0;
+  const rail = el('div', 'rail'), view = el('i', 'view'), mark = el('button', 'mark');
+  mark.type = 'button';
+  rail.hidden = true;
+  rail.append(view, mark);
+  ul.parentElement.append(rail);
+  let items = [], make = null, frame = 0, rframe = 0;
   function draw() {
     const at = above.offsetTop;
     const a = clamp(Math.floor((ul.scrollTop - at) / ROW) - 8, 0, items.length), b = clamp(Math.ceil((ul.scrollTop + ul.clientHeight - at) / ROW) + 8, a, items.length);
@@ -18,8 +23,36 @@ function VList(ul) {
       ref = li;
     }
   }
-  ul.addEventListener('scroll', () => { frame ||= requestAnimationFrame(() => { frame = 0; if (above.parentNode === ul) draw(); }); }, { passive: true });
-  addEventListener('resize', () => { if (above.parentNode === ul) draw(); });
+  function sync() {
+    const idx = playing ? playing() : -1;
+    const h = ul.clientHeight, sh = ul.scrollHeight;
+    if (above.parentNode !== ul || idx < 0 || idx >= items.length || h <= 0 || sh <= h + 2) {
+      rail.hidden = true;
+      return;
+    }
+    rail.hidden = false;
+    const rh = rail.clientHeight || h;
+    const vh = clamp((h / sh) * rh, 18, rh);
+    const vt = sh > h ? (ul.scrollTop / (sh - h)) * (rh - vh) : 0;
+    view.style.height = vh.toFixed(1) + 'px';
+    view.style.transform = `translateY(${vt.toFixed(1)}px)`;
+    const li = shown.get(idx);
+    const mid = li ? li.offsetTop + li.offsetHeight / 2 : above.offsetTop + idx * ROW + 24;
+    mark.style.top = clamp((mid / sh) * rh, 5, rh - 5).toFixed(1) + 'px';
+    label(mark, W.toNow);
+  }
+  const askSync = () => { rframe ||= requestAnimationFrame(() => { rframe = 0; sync(); }); };
+  mark.onclick = () => {
+    const idx = playing ? playing() : -1;
+    if (idx < 0 || idx >= items.length) return;
+    const li = shown.get(idx);
+    const mid = li ? li.offsetTop + li.offsetHeight / 2 : above.offsetTop + idx * ROW + 24;
+    const to = clamp(mid - ul.clientHeight / 2, 0, Math.max(0, ul.scrollHeight - ul.clientHeight));
+    ul.scrollTo({ top: to, behavior: reduced.matches ? 'auto' : 'smooth' });
+  };
+  ul.addEventListener('scroll', () => { frame ||= requestAnimationFrame(() => { frame = 0; if (above.parentNode === ul) draw(); sync(); }); }, { passive: true });
+  addEventListener('resize', () => { if (above.parentNode === ul) draw(); sync(); });
+  if (typeof ResizeObserver === 'function') new ResizeObserver(askSync).observe(ul);
   return {
     set(list, build, head = [], foot = []) {
       const top = ul.scrollTop;
@@ -31,6 +64,7 @@ function VList(ul) {
       ul.replaceChildren(...head, above, below, ...foot);
       ul.scrollTop = top;
       draw();
+      sync();
     },
     top: (i) => above.offsetTop + i * ROW,
     // The gap between two rows that is nearest to a point of the screen.
@@ -41,6 +75,7 @@ function VList(ul) {
     },
     node: (i) => shown.get(i),
     each(f) { for (const [i, li] of shown) f(li, i); },
+    sync,
   };
 }
 
@@ -56,7 +91,10 @@ function trackRow(item, play, ref, extra = []) {
   li.dataset.key = item.key;
   th.append(picture(item));
   if (item.service && ref.from === 'search') th.append(badge(item.service));
-  t.append(el('b', '', item.title), who(item.artist));
+  const head = el('div', 'title');
+  head.append(el('b', '', item.title));
+  if (item.explicit) head.append(explicitBadge());
+  t.append(head, who(item.artist));
   pick.append(th, t);
   pick.onclick = (e) => { const w = e.target.closest('.who'); if (w) Artist.open(w.dataset.who, ref); else play(); };
   li.append(pick, ...extra);
@@ -118,8 +156,11 @@ function pill(text, id, click) {
 S.tabs = { auto: { items: [], current: -1, editable: true, kind: 'queue' }, mine: { items: [], current: -1, editable: true, kind: 'queue' } };
 S.queueId = 'auto';
 S.tab = stored('tab', 'auto') === 'mine' ? 'mine' : 'auto';
-const rows = VList($('#rows'));
 const shownTab = () => S.tabs[S.tab];
+const rows = VList($('#rows'), () => {
+  const T = shownTab();
+  return S.tab === S.queueId && T.current >= 0 && T.current < T.items.length ? T.current : -1;
+});
 // In the automatic queue only what is still to come can be rearranged; the own one goes round.
 const firstFree = (q) => (q === 'mine' ? 0 : S.tabs[q].current + 1);
 
@@ -341,9 +382,10 @@ const Drag = (() => {
 
 // ---------- library: your playlists, liked tracks and artists ----------
 const Library = (() => {
-  const box = $('#library'), ul = $('#liblist'), view = VList(ul);
+  const box = $('#library'), ul = $('#liblist');
   let source = null, list = null; // which service; which of its lists is open (null: the overview)
   const data = new Map(); // source → { signedIn, loading, lists }, list url → { loading, items }
+  const view = VList(ul, () => (list && S.track ? (data.get(list.url)?.items || []).findIndex((t) => same(t, S.track)) : -1));
   let topOfOverview = 0;
 
   const line = (item, click) => {
@@ -409,7 +451,7 @@ const Library = (() => {
     $('#libnote').textContent = list ? data.get(list.url)?.items?.length || '' : '';
     $('#libback').hidden = !list;
     $('#libtabs').hidden = !!list;
-    if (list) tracks(); else ul.replaceChildren(...overview());
+    if (list) tracks(); else { ul.replaceChildren(...overview()); view.sync(); }
     ul.scrollTop = top;
   }
   function open(x) {
@@ -460,6 +502,7 @@ const Library = (() => {
     if (!narrow.matches) store('libopen', on);
     if (on && narrow.matches) setQueueOpen(false);
     if (on) tabs();
+    view.sync();
   }
   $('#libback').onclick = back;
   return {
@@ -476,7 +519,7 @@ const Library = (() => {
       if (list?.url === m.url && !Drag.on) render();
     },
     renamed(x) { if (list?.url === x.url) { list = x; render(); } },
-    track() { if (list) view.each((li, i) => li.classList.toggle('now', !!S.track && same(data.get(list.url)?.items?.[i], S.track))); },
+    track() { if (list) { view.each((li, i) => li.classList.toggle('now', !!S.track && same(data.get(list.url)?.items?.[i], S.track))); view.sync(); } },
   };
 })();
 

@@ -580,7 +580,7 @@ internal sealed partial class StageController
                 Told(tracks.Count > 0 ? Loc.T("queue.addedMany", tracks.Count) : Loc.T("site.nothing"));
             }
             // Nothing in particular is open: take what plays there.
-            else if (s is { Playing: true, HasMedia: true } && WebLibrary.Describe(source, s.Url, s.Title, s.Artist, s.Artwork)?.Track is { } playing)
+            else if (s is { Playing: true, HasMedia: true } && WebLibrary.Describe(source, s.Url, s.Title, s.Artist, s.Artwork, s.Explicit)?.Track is { } playing)
             {
                 _queues.Mine.Add(playing);
                 Told(Loc.T("queue.addedMine", playing.Original.Title));

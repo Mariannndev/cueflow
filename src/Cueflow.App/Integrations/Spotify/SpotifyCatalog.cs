@@ -302,7 +302,8 @@ internal sealed class SpotifyCatalog : CatalogBase
             image = Image(al) ?? image;
         }
         var ms = t.TryGetProperty("duration_ms", out var d) ? d.GetInt64() : 0;
-        return new CatalogTrack(uri, Str(t, "name") ?? "", Artists(t), albumName, TimeSpan.FromMilliseconds(ms), image);
+        bool isExplicit = t.TryGetProperty("explicit", out var ex) && ex.ValueKind == JsonValueKind.True;
+        return new CatalogTrack(uri, Str(t, "name") ?? "", Artists(t), albumName, TimeSpan.FromMilliseconds(ms), image, Explicit: isExplicit);
     }
 
     private static string? IdOf(string uri) =>

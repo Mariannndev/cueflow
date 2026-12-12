@@ -45,7 +45,7 @@ internal sealed class WebPlayerProvider : IMediaProvider
     public bool SpotifySoundsHere => _host.Sessions.Any(s => s is { SoundsHere: true, Waiting: false, Service.Id: "spotifyweb" });
 
     public TrackInfo? Track => _active is { HasMedia: true } s
-        ? new TrackInfo(s.Title, s.Artist, s.Album, s.Cover, s.Id)
+        ? new TrackInfo(s.Title, s.Artist, s.Album, s.Cover, s.Id, s.Explicit)
         : null;
 
     public PlayState State => _active is null ? PlayState.Stopped : _active.Playing ? PlayState.Playing : PlayState.Paused;
@@ -180,6 +180,7 @@ internal sealed class WebPlayerProvider : IMediaProvider
                 s.Stamp = DateTimeOffset.Now;
                 s.Playing = m["playing"] is JsonValue pv && pv.TryGetValue<bool>(out var playing) && playing;
                 s.Liked = m["liked"] is JsonValue lv && lv.TryGetValue<bool>(out var liked) ? liked : null;
+                s.Explicit = m["explicit"] is JsonValue ev && ev.TryGetValue<bool>(out var isExplicit) && isExplicit;
                 if (s.Waiting)
                 {
                     if (s.Playing) s.Send("pause"); // its turn comes later

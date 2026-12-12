@@ -136,6 +136,11 @@ symbol .b { stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
 .cap b, .cap span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cap b { font-size: 15.5px; font-weight: 600; line-height: 21px; }
 .cap span { font-size: 12.5px; line-height: 17px; color: #d2d2da; }
+.title { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.title b { min-width: 0; }
+.exp { flex: none; display: inline-grid; place-items: center; width: 14px; height: 14px; border-radius: 3px; background: rgba(255, 255, 255, .56); color: #121218; font: 700 9.5px/1 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; font-style: normal; }
+.cap .title { justify-content: center; }
+.cap .exp { text-shadow: none; }
 
 /* ---------- side panels: queue left, library right ---------- */
 .panel { position: fixed; top: var(--mid); width: 264px; transform: translateY(-50%); padding: 12px 8px 8px; border-radius: 18px;
@@ -149,6 +154,13 @@ symbol .b { stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
 .panel header { display: flex; align-items: center; gap: 8px; height: 26px; margin-bottom: 7px; padding: 0 8px; }
 .panel h2 { margin: 0; font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #qnote, #libnote { flex: 1; min-width: 0; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.listwrap { position: relative; }
+.rail { position: absolute; top: 4px; bottom: 4px; right: -5px; width: 3px; border-radius: 2px; background: rgba(255, 255, 255, .1); pointer-events: none; z-index: 2; }
+.rail .view { position: absolute; left: 0; top: 0; width: 100%; border-radius: inherit; background: rgba(255, 255, 255, .24); }
+.rail .mark { position: absolute; left: 50%; top: 0; width: 20px; height: 22px; transform: translate(-50%, -50%); padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; display: grid; place-items: center; }
+.rail .mark::after { content: ""; width: 4px; height: 10px; border-radius: 2px; background: var(--accent); box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 70%, transparent); transition: transform .14s var(--out), width .14s var(--out); }
+.rail .mark:hover::after, .rail .mark:focus-visible::after { width: 5px; transform: scaleY(1.25); }
+.rail .mark:focus-visible { outline: 2px solid #fff; outline-offset: -2px; border-radius: 6px; }
 #rows, #liblist { list-style: none; margin: 0; padding: 0; max-height: min(44vh, 396px); overflow-y: auto; scrollbar-width: none; position: relative; }
 #rows::-webkit-scrollbar, #liblist::-webkit-scrollbar { display: none; }
 #rows.more { -webkit-mask-image: linear-gradient(#000 calc(100% - 34px), transparent); mask-image: linear-gradient(#000 calc(100% - 34px), transparent); }
@@ -464,10 +476,12 @@ input.dot { appearance: none; background: none; overflow: hidden; } input.dot::-
   input[type=range]::-webkit-slider-thumb { opacity: 1; }
   #tools { height: 40px; } .icon.plat { width: 32px; height: 32px; }
   .row .add { top: 4px !important; opacity: 1 !important; }
+  .rail .mark { width: 28px; height: 32px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .playing .eq i { animation: none; }
   .panel, #toast, .card .go { transition: opacity .12s !important; translate: none; scale: 1; }
+  .rail .mark::after { transition: none; }
 }
 
 /* ---------- light mode: no blur behind panels, no turning covers (see `reduced` in stage.js) ---------- */

@@ -20,7 +20,7 @@ namespace Cueflow.Stage;
 internal sealed partial class StageController : IDisposable
 {
     /// <summary>One row of the queue / cover of the carousel and how to start it (null: only its name is known).</summary>
-    private sealed record Item(string Key, string Title, string Artist, double Duration, string? Image, string? Art, Func<Task>? Play, bool Manual = false);
+    private sealed record Item(string Key, string Title, string Artist, double Duration, string? Image, string? Art, Func<Task>? Play, bool Manual = false, bool Explicit = false);
 
     [StructLayout(LayoutKind.Sequential)] private struct RECT { public int Left, Top, Right, Bottom; }
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
@@ -415,10 +415,12 @@ internal sealed partial class StageController : IDisposable
         var art = _art.FromBytes(t?.CoverBytes);
         if (t is not null && _media.State == PlayState.Playing && _media.Position.TotalSeconds > 5)
             _history.Add(new PlayedTrack(t.Title, t.Artist, art, Math.Round(_media.Duration.TotalSeconds)));
+        var track = t is null ? null : new JsonObject { ["key"] = t.Key, ["title"] = t.Title, ["artist"] = t.Artist, ["art"] = art ?? Web(QueueDrives ? _queues.Playing.Current?.Original.Image : null) };
+        if (track is not null && (t!.Explicit || (QueueDrives && _queues.Playing.Current?.Original.Explicit == true))) track["explicit"] = true;
         _window?.Send(new JsonObject
         {
             ["type"] = "state",
-            ["track"] = t is null ? null : new JsonObject { ["key"] = t.Key, ["title"] = t.Title, ["artist"] = t.Artist, ["art"] = art ?? Web(QueueDrives ? _queues.Playing.Current?.Original.Image : null) },
+            ["track"] = track,
             ["playing"] = _media.State == PlayState.Playing,
             ["pos"] = _media.Position.TotalSeconds,
             ["dur"] = _media.Duration.TotalSeconds,
@@ -528,7 +530,7 @@ internal sealed partial class StageController : IDisposable
             }
             else
             {
-                items.Add(new Item("now|" + t.Key, t.Title, t.Artist, _media.Duration.TotalSeconds, null, _art.FromBytes(t.CoverBytes), _media.PlayPauseAsync));
+                items.Add(new Item("now|" + t.Key, t.Title, t.Artist, _media.Duration.TotalSeconds, null, _art.FromBytes(t.CoverBytes), _media.PlayPauseAsync, Explicit: t.Explicit));
                 AddMixed(items, _queues.Auto); // prepared in Cueflow, starts when one of them is pressed
                 onlyHistory = _queues.Auto.Count == 0;
             }
@@ -581,11 +583,16 @@ internal sealed partial class StageController : IDisposable
 
     private string? Art(string? image) => Web(image) ?? _art.Known(image);
 
-    private static JsonObject Card(Item x, string? art) => new()
+    private static JsonObject Card(Item x, string? art)
     {
-        ["key"] = x.Key, ["title"] = x.Title, ["artist"] = x.Artist, ["art"] = art, ["dur"] = x.Duration, ["find"] = x.Play is null,
-        ["manual"] = x.Manual ? true : null,
-    };
+        var o = new JsonObject
+        {
+            ["key"] = x.Key, ["title"] = x.Title, ["artist"] = x.Artist, ["art"] = art, ["dur"] = x.Duration, ["find"] = x.Play is null,
+            ["manual"] = x.Manual ? true : null,
+        };
+        if (x.Explicit) o["explicit"] = true;
+        return o;
+    }
 
     /// <summary>The same song twice in a list still needs two different cards.</summary>
     private static void MakeUnique(List<Item> items)
@@ -630,7 +637,7 @@ internal sealed partial class StageController : IDisposable
         }
     }
 
-    private static Item From(CatalogTrack t, Func<Task> play) => new(t.Id, t.Title, t.Artist, t.Duration.TotalSeconds, t.Image, null, play);
+    private static Item From(CatalogTrack t, Func<Task> play) => new(t.Id, t.Title, t.Artist, t.Duration.TotalSeconds, t.Image, null, play, Explicit: t.Explicit);
 
     private static Item FromHistory(PlayedTrack t) => new($"old|{t.Artist}|{t.Title}", t.Title, t.Artist, t.Duration, null, t.Art, null);
 
@@ -703,11 +710,16 @@ internal sealed partial class StageController : IDisposable
 
     private static string Key(SourcedTrack t) => t.Source + "|" + t.Original.Id;
 
-    private JsonObject Row(SourcedTrack t) => new()
+    private JsonObject Row(SourcedTrack t)
     {
-        ["key"] = Key(t), ["title"] = t.Original.Title, ["artist"] = t.Original.Artist, ["art"] = Art(t.Original.Image),
-        ["dur"] = t.Original.Duration.TotalSeconds, ["service"] = t.Source,
-    };
+        var o = new JsonObject
+        {
+            ["key"] = Key(t), ["title"] = t.Original.Title, ["artist"] = t.Original.Artist, ["art"] = Art(t.Original.Image),
+            ["dur"] = t.Original.Duration.TotalSeconds, ["service"] = t.Source,
+        };
+        if (t.Original.Explicit) o["explicit"] = true;
+        return o;
+    }
 
     private JsonArray Rows(IEnumerable<SourcedTrack> tracks) => new(tracks.Select(t => (JsonNode)Row(t)).ToArray());
 

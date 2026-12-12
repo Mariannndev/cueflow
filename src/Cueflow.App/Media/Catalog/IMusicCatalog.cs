@@ -11,7 +11,8 @@ internal sealed record CatalogTrack(
     string Album,
     TimeSpan Duration,
     string? Image,
-    object? Payload = null);
+    object? Payload = null,
+    bool Explicit = false);
 
 internal sealed record CatalogAlbum(string Id, string Title, string Artist, string? Image, object? Payload = null);
 

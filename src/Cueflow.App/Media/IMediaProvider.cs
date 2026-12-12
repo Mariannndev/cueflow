@@ -7,7 +7,8 @@ internal sealed record TrackInfo(
     string Artist,
     string Album,
     byte[]? CoverBytes,
-    string SourceId)
+    string SourceId,
+    bool Explicit = false)
 {
     /// <summary>Identity used to detect a track change (cover bytes excluded on purpose).</summary>
     public string Key => $"{SourceId}\u001f{Title}\u001f{Artist}\u001f{Album}";

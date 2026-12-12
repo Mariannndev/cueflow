@@ -80,7 +80,7 @@
 
   <aside id="queue" class="panel open">
     <header><div id="qtabs" role="tablist"><button role="tab" data-tab="auto"></button><button role="tab" data-tab="mine"></button></div><span id="qnote"></span><button class="icon" id="qsave" hidden><svg><use href="#i-save"/></svg></button><button class="icon" id="qclear" hidden><svg><use href="#i-trash"/></svg></button><button class="icon only-narrow" data-act="queue"><svg><use href="#i-exit"/></svg></button></header>
-    <ol id="rows"></ol>
+    <div class="listwrap"><ol id="rows"></ol></div>
     <h3 id="tileshead"></h3>
     <div id="tiles"></div>
     <div class="qvol only-narrow"><svg><use href="#i-vol"/></svg><input type="range" class="vol" min="0" max="100" value="60"></div>
@@ -89,7 +89,7 @@
 
   <aside id="library" class="panel">
     <header><button class="icon" id="libback" hidden><svg><use href="#i-back"/></svg></button><h2></h2><span id="libnote"></span><div id="libtabs" role="group"></div><button class="icon only-narrow" data-act="library"><svg><use href="#i-exit"/></svg></button></header>
-    <ul id="liblist"></ul>
+    <div class="listwrap"><ul id="liblist"></ul></div>
   </aside>
 
   <!-- The app's own buttons (look, settings, how the stage is shown), apart from the music. -->
@@ -119,7 +119,7 @@
       </div>
     </div>
     <section id="player" class="liquid-frost">
-      <div class="meta"><img id="mini" alt=""><div><b id="ptitle"></b><span id="partist"></span></div></div>
+      <div class="meta"><img id="mini" alt=""><div><div class="title"><b id="ptitle"></b><i id="pexp" class="exp" hidden>E</i></div><span id="partist"></span></div></div>
       <div class="center">
         <div class="buttons">
           <button class="icon" data-act="shuffle"><svg><use href="#i-shuffle"/></svg></button>
