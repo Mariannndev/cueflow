@@ -1,0 +1,6 @@
+/* Live canvas scenes behind the stage, and hiding video layers when backdrop is not "clip". */
+#scene { width: 100%; height: 100%; display: block; opacity: 0; transition: opacity .65s ease; }
+#scene.on { opacity: 1; }
+html.no-video #clip, html.no-video #canvas, html.no-video #localvideo { opacity: 0 !important; visibility: hidden; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { #scene { transition: opacity .15s ease; } }
+html.lite #scene { transition: opacity .15s ease; }

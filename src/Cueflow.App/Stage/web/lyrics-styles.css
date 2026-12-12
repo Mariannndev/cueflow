@@ -1,0 +1,123 @@
+/* Additional lyric line entrance styles (linked after stage.css). */
+
+/* ---------- letter drop ---------- */
+#lyrics[data-style=drop] .in { animation: none; }
+#lyrics[data-style=drop] .wb { display: inline-block; max-width: 100%; }
+#lyrics[data-style=drop] .w { display: inline-block; animation: lyric-drop .46s var(--out) backwards; }
+@keyframes lyric-drop {
+  0% { opacity: 0; transform: translateY(-.9em) scale(.92); }
+  72% { opacity: 1; transform: translateY(.08em) scale(1.02); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* ---------- centre unfold ---------- */
+#lyrics[data-style=unfold] .in { animation: lyric-unfold .58s var(--out) both; }
+@keyframes lyric-unfold {
+  from { opacity: .15; clip-path: inset(-24% 50% -24% 50%); letter-spacing: .12em; }
+  to { opacity: 1; clip-path: inset(-24% 0% -24% 0%); letter-spacing: 0; }
+}
+
+/* ---------- split-flap ---------- */
+#lyrics[data-style=flap] .in { animation: none; }
+#lyrics[data-style=flap] .wb { display: inline-block; max-width: 100%; }
+#lyrics[data-style=flap] .w { display: inline-block; transform-origin: 50% 52%; animation: lyric-flap .48s var(--out) backwards; }
+@keyframes lyric-flap {
+  0% { opacity: 0; transform: perspective(360px) rotateX(-92deg) scaleY(.82); filter: brightness(1.45); }
+  65% { opacity: 1; transform: perspective(360px) rotateX(14deg) scaleY(1.02); filter: brightness(1.08); }
+  100% { opacity: 1; transform: perspective(360px) rotateX(0deg) scaleY(1); filter: brightness(1); }
+}
+
+/* ---------- 3D flip ---------- */
+#lyrics[data-style=flip] .in { transform-origin: 50% 80%; animation: lyric-flip .62s var(--out) both; }
+@keyframes lyric-flip {
+  0% { opacity: 0; transform: perspective(760px) rotateX(72deg) translateY(16px); }
+  68% { opacity: 1; transform: perspective(760px) rotateX(-7deg) translateY(-1px); }
+  100% { opacity: 1; transform: perspective(760px) rotateX(0deg) translateY(0); }
+}
+
+/* ---------- word bounce ---------- */
+#lyrics[data-style=pop] .in { animation: none; }
+#lyrics[data-style=pop] .w { display: inline-block; max-width: 100%; overflow-wrap: break-word; transform-origin: 50% 75%; animation: lyric-pop .48s var(--out) backwards; }
+@keyframes lyric-pop {
+  0% { opacity: 0; transform: translateY(.26em) scale(.42); }
+  58% { opacity: 1; transform: translateY(-.07em) scale(1.13); }
+  82% { transform: translateY(.02em) scale(.97); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* ---------- typewriter with blinking caret ---------- */
+#lyrics[data-style=caret] .in { animation: none; }
+#lyrics[data-style=caret] .w { position: relative; animation: lyric-type 1ms linear backwards; }
+#lyrics[data-style=caret] .w::after {
+  content: "";
+  position: absolute;
+  right: -.06em;
+  top: .14em;
+  height: .96em;
+  width: 2.5px;
+  border-radius: 1px;
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent);
+  opacity: 0;
+  pointer-events: none;
+  animation: lyric-caret-step var(--step, 55ms) linear var(--at, 0ms) 1 none;
+}
+#lyrics[data-style=caret] .caret {
+  display: inline-block;
+  width: 2px;
+  height: .9em;
+  margin-left: .06em;
+  vertical-align: -.11em;
+  border-radius: 1px;
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent);
+  animation: lyric-type 1ms linear backwards, lyric-caret-blink .85s steps(2, start) infinite;
+}
+body:not(.playing) #lyrics[data-style=caret] .w::after,
+body:not(.playing) #lyrics[data-style=caret] .caret { animation-play-state: paused; }
+@keyframes lyric-caret-step {
+  0%, 99% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes lyric-caret-blink {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+/* ---------- sweep shine ---------- */
+#lyrics[data-style=shine] .in { animation: lyric-fade .25s ease-out; }
+#lyrics[data-style=shine] .w {
+  color: transparent;
+  text-shadow: none;
+  filter: drop-shadow(0 1px 7px rgba(0, 0, 0, .65));
+  -webkit-background-clip: text;
+  background-clip: text;
+  background-size: 260% 100%;
+  background-image: linear-gradient(105deg,
+    color-mix(in srgb, var(--ink) 74%, transparent) 0% 37%,
+    #fff 46%,
+    var(--accent) 52%,
+    color-mix(in srgb, var(--ink) 74%, transparent) 63% 100%);
+  animation: lyric-shine 2.4s linear both;
+}
+@keyframes lyric-shine {
+  from { background-position: 100% 0; }
+  to { background-position: 0% 0; }
+}
+
+/* ---------- zoom settle ---------- */
+#lyrics[data-style=zoom] .in { animation: lyric-zoom .52s var(--out) both; }
+@keyframes lyric-zoom {
+  from { opacity: 0; transform: scale(1.32); filter: blur(3px); }
+  60% { opacity: 1; filter: blur(0); }
+  to { opacity: 1; transform: scale(1); filter: blur(0); }
+}
+
+/* Reduced motion and light mode fall back cleanly to fade. */
+@media (prefers-reduced-motion: reduce) {
+  #lyrics[data-style=caret] .w::after, #lyrics[data-style=caret] .caret { display: none !important; animation: none !important; }
+  #lyrics[data-style=shine] .w { color: var(--ink) !important; background: none !important; -webkit-background-clip: border-box !important; background-clip: border-box !important; }
+}
+html.lite #lyrics[data-style=caret] .w::after,
+html.lite #lyrics[data-style=caret] .caret { display: none !important; animation: none !important; }
+html.lite #lyrics[data-style=shine] .w { color: var(--ink) !important; background: none !important; -webkit-background-clip: border-box !important; background-clip: border-box !important; }
