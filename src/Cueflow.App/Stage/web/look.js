@@ -20,6 +20,22 @@ const Look = (() => {
   let L = mix(stored('look', null)), saving;
   const box = $('#look');
 
+  // The clock in a corner may meet the player (and its buttons) in a small window: then it steps aside.
+  function room() {
+    const c = $('#clock'), d = $('#dock');
+    if (!c || !d) return;
+    c.classList.remove('crowded');
+    if (c.hidden) return;
+    const a = c.getBoundingClientRect(), b = d.getBoundingClientRect();
+    if (a.width && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) c.classList.add('crowded');
+  }
+  let roomAt = 0;
+  const roomSoon = () => { cancelAnimationFrame(roomAt); roomAt = requestAnimationFrame(room); };
+  addEventListener('resize', roomSoon);
+  try { const ro = new ResizeObserver(roomSoon); ro.observe($('#clock')); ro.observe($('#dock')); } catch { }
+  $('#dock')?.addEventListener('transitionend', roomSoon);
+  setInterval(room, 5000); // the panels slide, the time grows a digit
+
   function apply() {
     const c = $('#clock'), y = $('#lyrics'), K = L.clock, T = L.lyrics;
     c.hidden = !K.on;
@@ -35,6 +51,7 @@ const Look = (() => {
     y.style.fontFamily = (FONTS[T.font] || FONTS.plain)[1];
     y.style.setProperty('--ink', T.color === 'cover' ? 'var(--accent)' : T.color || '#f7f7fa');
     clock(true);
+    roomSoon();
     lineShown = null;
     tick();
   }

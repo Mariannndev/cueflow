@@ -103,6 +103,7 @@ symbol .b { stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
 #clock[data-place=tr], #clock[data-place=br] { left: auto; right: 5.4vw; transform: none; justify-items: end; }
 #clock[data-place=tl], #clock[data-place=tr] { top: 3.4vh; font-size: calc(64px * var(--size)); }
 #clock[data-place=bl], #clock[data-place=br] { top: auto; bottom: calc(var(--safe-b) + 3vh); font-size: calc(64px * var(--size)); }
+#clock.crowded { opacity: 0 !important; pointer-events: none; } /* no room beside the player: it does not sit on the buttons */
 
 /* ---------- carousel ---------- */
 #carousel { position: fixed; left: var(--axis); top: calc(var(--mid) - 170px); width: 720px; height: 356px; transform: translateX(-50%);
@@ -264,7 +265,7 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
 #tools .right { margin-left: auto; }
 #tools .right { display: flex; gap: 2px; align-items: center; }
 #demo { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); font-size: 11px; color: var(--muted); white-space: nowrap; pointer-events: none; }
-#player { display: grid; grid-template-columns: 220px 1fr 220px; align-items: center; gap: 14px; height: 62px; padding: 0 14px 0 13px; border-radius: 30px; }
+#player { display: grid; grid-template-columns: minmax(0, 220px) minmax(max-content, 1fr) minmax(0, 220px); align-items: center; gap: 14px; height: 62px; padding: 0 14px 0 13px; border-radius: 30px; container-type: inline-size; }
 .meta { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .meta > div { min-width: 0; }
 #mini { width: 36px; height: 36px; border-radius: 9px; object-fit: cover; flex: none; background: #26262e; }
@@ -309,6 +310,9 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
 .progress span:first-child { text-align: right; }
 .side { padding-left: 10px; display: flex; align-items: center; justify-content: flex-end; gap: 5px; }
 .side .vol { flex: 1 1 96px; min-width: 84px; } /* a real slider, however many buttons sit beside it */
+/* A narrow player (small window, side panels open): the slider gets shorter, the buttons keep their room. */
+@container (max-width: 720px) { .side .vol { flex-basis: 52px; min-width: 52px; } }
+@container (max-width: 600px) { .side .vol { display: none; } }
 
 input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 18px; margin: 0; background: none; cursor: pointer; --v: 0%; --fill: var(--accent); border-radius: 9px; }
 input.vol { --fill: #dcdce4; }
@@ -452,6 +456,7 @@ input.dot { appearance: none; background: none; overflow: hidden; } input.dot::-
   #queue.open + #shade, #shade:has(+ #library.open) { opacity: 1; visibility: visible; transition-delay: 0s; }
   #search { top: 8vh; width: min(440px, calc(100vw - 20px)); }
   #toast { bottom: calc(var(--safe-b) + 130px); }
+  #clock[data-place=bl], #clock[data-place=br] { bottom: calc(var(--safe-b) + 128px); } /* above the player, which sits at the bottom here */
 }
 @media (max-width: 640px) {
   #clock[data-place=tc] { font-size: calc(92px * min(1, var(--size))); }
