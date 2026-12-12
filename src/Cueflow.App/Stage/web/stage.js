@@ -106,8 +106,9 @@ const currentItem = () => S.items[S.current];
 // ---------- background and accent ----------
 let artNow = null, artGen = 0;
 // The palette from the settings sets the accent; with "cover" the accent follows the cover as before.
-let themeAccent = null, coverAccent = NEUTRAL;
-const setAccent = (c) => { coverAccent = c; document.documentElement.style.setProperty('--accent', themeAccent || c); };
+// In artist mode the artist's photo gives the colour instead of the cover (artist.js).
+let themeAccent = null, coverAccent = NEUTRAL, artistAccent = null;
+const setAccent = (c) => { coverAccent = c; document.documentElement.style.setProperty('--accent', themeAccent || artistAccent || c); };
 function applyTheme(t) {
   if (!t) return;
   const s = document.documentElement.style;
@@ -878,7 +879,7 @@ function receive(m) {
     case 'clip': Clip[m.op](m); break;
     case 'video': localVideo(m.url); break;
     case 'canvas': localVideo(m.url, '#canvas'); break;
-    case 'prefs': document.documentElement.classList.toggle('lite', !!m.lite); applyTheme(m.theme); layout(); break;
+    case 'prefs': document.documentElement.classList.toggle('lite', !!m.lite); applyTheme(m.theme); layout(); document.dispatchEvent(new CustomEvent('stage-prefs', { detail: m })); break;
     case 'act': if (m.act === 'karaoke') karaoke(); else act.lyrics(); break;
     default: document.dispatchEvent(new CustomEvent('stage-' + m.type, { detail: m })); // the parts in their own files
   }

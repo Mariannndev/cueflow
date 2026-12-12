@@ -223,7 +223,18 @@ internal sealed partial class StageController : IDisposable
                 ["m1"] = Theme.Hex(t.Main), ["m2"] = Theme.Hex(t.Mid), ["m3"] = Theme.Hex(t.Deep),
                 ["accent"] = Theme.Hex(t.Accent), ["surface"] = Theme.Hex(t.Surface), ["cover"] = Themes.Active is null,
             },
+            // The island at the top of the screen (shown while the stage is out of sight).
+            ["island"] = new JsonObject { ["on"] = _config.Current.Island.On, ["place"] = _config.Current.Island.Place },
         });
+    }
+
+    private void OnIsland(JsonObject m)
+    {
+        var island = _config.Current.Island;
+        if (m["on"] is JsonValue on && on.TryGetValue<bool>(out var b)) island.On = b;
+        if (m["place"] is JsonValue p && p.TryGetValue<string>(out var place) && place is "left" or "center" or "right") island.Place = place;
+        _config.Save();
+        _config.RaiseChanged();
     }
 
     private void OnConfigChanged(object? sender, EventArgs e) => _ui.BeginInvoke(() => { if (_pageReady) SendPrefs(); });
@@ -330,6 +341,7 @@ internal sealed partial class StageController : IDisposable
         PushLyrics();
         PushState(always: true);
         SendPlaylists();
+        SendArtistMode();
         SendOpenWith();
         SendPrefs();
         SendStickers();
@@ -681,6 +693,7 @@ internal sealed partial class StageController : IDisposable
             case "next": _playback.Next(); break;
             case "prev": _playback.Previous(); break;
             case "seek": _playback.Seek(TimeSpan.FromSeconds(Num("t"))); _syncCountdown = 1; break;
+            case "island": OnIsland(m); break;
             case "volume": _playback.SetVolume(Num("v")); break;
             case "like": _playback.SetLiked(m["on"] is JsonValue on && on.TryGetValue<bool>(out var liked) && liked); break;
             case "signin": if (Text("id") is { } service) SignInRequested?.Invoke(service); break;
@@ -1018,6 +1031,7 @@ internal sealed partial class StageController : IDisposable
     private void OnTrackChanged(TrackInfo? track)
     {
         int request = ++_clipRequest;
+        ArtistModeTrack(track);
         _candidates.Clear();
         _clipSong = null;
         _choicesRequest++;
@@ -1031,7 +1045,7 @@ internal sealed partial class StageController : IDisposable
         _clipSong = (track.Artist, track.Title);
         _ = LoadChoicesAsync(track, request);
         var cached = _finder.Cached(track.Artist, track.Title);
-        if (cached == "") HideClip();
+        if (cached == "") NoClip();
         else if (cached is not null) PlayClip(cached);
         else _ = FindAsync(track, request);
     }
@@ -1050,7 +1064,7 @@ internal sealed partial class StageController : IDisposable
         if (_candidates.Count == 0)
         {
             if (_clipSong is { } song) _finder.Remember(song.Artist, song.Title, "");
-            HideClip();
+            NoClip();
             return;
         }
         var next = _candidates[0];

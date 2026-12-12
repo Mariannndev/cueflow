@@ -173,6 +173,7 @@
   "island.center": "Middle",
   "island.right": "Right",
   "island.off": "Turn the island off",
+  "artistMode.ended": "Artist mode for {0} is off: someone else is playing",
   "sticker.add": "Add sticker…",
   "sticker.photos": "Photos",
   "sticker.downloading": "Downloading the background-removal model (first time only, ~5 MB)…",

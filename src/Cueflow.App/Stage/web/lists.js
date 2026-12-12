@@ -684,6 +684,7 @@ const Artist = (() => {
       bar.append(f);
     }
     if (m.url) bar.append(pill(W.allTracks, null, () => { close(); Library.open({ kind: 'artist', url: m.url, title: m.name }); }));
+    document.dispatchEvent(new CustomEvent('artist-render', { detail: { bar, m } })); // artist.js adds its way in
     $('.popular', box).replaceChildren(...(m.popular?.length ? [el('li', 'head', W.popular)] : []), ...(m.popular || []).map((t) =>
       trackRow(t, () => play(t), { from: 'artist', key: t.key }, [plus(t, (where) => addTrack(t, { cmd: 'artistAdd', key: t.key }, where))])));
     $('.albums', box).replaceChildren(...(m.albums || []).map((a) => {

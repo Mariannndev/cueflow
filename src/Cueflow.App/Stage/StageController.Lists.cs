@@ -149,6 +149,7 @@ internal sealed partial class StageController
                 if (_artist?.Popular.FirstOrDefault(t => Key(t) == text("key")) is { } hit) AddToQueue(hit, text("q"));
                 break;
             case "follow": _ = FollowAsync(flag); break;
+            case "artistMode": OnArtistMode(flag); break;
 
             // ---------- the services' own sites ----------
             case "site": _ = OpenSiteAsync(text("id") ?? ""); break;
