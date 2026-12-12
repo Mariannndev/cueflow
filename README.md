@@ -62,6 +62,7 @@ You sign in on each service's real website, inside Cueflow. The platform menu li
 - **Smooth transitions:** a fade out at the end of a track and a gentle fade in at the start of the next one.
 - **Live video wallpaper** on the desktop while a song with a saved video plays.
 
+- **Lyrics**: ten animated styles, sizes up to 300 %, backing vocals in brackets shown aside.
 - **Output device**: Cueflow can play through chosen speakers or headphones without changing other apps.
 - **Settings search** (Ctrl+F in the settings window) and **your own hotkeys**: change, clear or reset each combination; volume up/down can have keys too.
 - **"E" badge** on explicit tracks, and a **mark on the list's scroll rail** that jumps to the playing track.
