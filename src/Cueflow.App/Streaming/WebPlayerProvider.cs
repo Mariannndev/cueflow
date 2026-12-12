@@ -92,6 +92,12 @@ internal sealed class WebPlayerProvider : IMediaProvider
             eightDRate = e.EightDRate,
             echo = e.Enabled ? e.Echo : 0f,
             echoMs = e.EchoMs,
+            muffle = e.Enabled ? e.Muffle : 0f,
+            thin = e.Enabled ? e.Thin : 0f,
+            warmth = e.Enabled ? e.Warmth : 0f,
+            width = e.Enabled ? e.Width : 1f,
+            karaoke = e.Enabled && e.Karaoke,
+            keepPitch = e.KeepPitch,
         });
     }
 

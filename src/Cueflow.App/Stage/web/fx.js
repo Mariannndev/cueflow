@@ -3,10 +3,11 @@
 // The settings live in the app; the panel asks for them and sends back what the owner changes.
 
 const Fx = (() => {
-  const PRESETS = ['off', 'nightcore', 'slowed', '8d', 'bass', 'echo'];
+  const PRESETS = ['off', 'nightcore', 'slowed', '8d', 'bass', 'echo', 'underwater', 'radio', 'karaoke'];
   const HZ = ['31', '62', '125', '250', '500', '1k', '2k', '4k', '8k', '16k'];
   const box = $('#fx');
-  let F = { on: false, preset: 'off', eq: HZ.map(() => 0), reverb: 0, speed: 1, echo: 0, eightD: false, limited: false };
+  let F = { on: false, preset: 'off', eq: HZ.map(() => 0), reverb: 0, speed: 1, echo: 0, eightD: false, limited: false,
+    room: 0.7, echoMs: 320, eightDRate: 0.125, muffle: 0, thin: 0, warmth: 0, width: 1, karaoke: false, keepPitch: false };
   let refresh = () => { };
 
   const send = (set) => post({ cmd: 'fx', set });
@@ -110,22 +111,32 @@ const Fx = (() => {
       row(W.fxReverb, 'reverb', 0, 1, 0.01, percent),
       row(W.fxSpeed, 'speed', 0.5, 1.5, 0.01, (v) => `${v.toFixed(2)}×`),
       row(W.fxEcho, 'echo', 0, 1, 0.01, percent),
+      row(W.fxRoom, 'room', 0, 1, 0.01, percent),
+      row(W.fxEchoMs, 'echoMs', 80, 900, 10, (v) => `${Math.round(v)} ms`),
+      row(W.fxTurn, 'eightDRate', 0.03, 0.5, 0.005, (v) => `${(1 / v).toFixed(0)} s`),
+      row(W.fxMuffle, 'muffle', 0, 1, 0.01, percent),
+      row(W.fxThin, 'thin', 0, 1, 0.01, percent),
+      row(W.fxWarmth, 'warmth', 0, 1, 0.01, percent),
+      row(W.fxWidth, 'width', 0, 2, 0.05, percent),
     ];
 
-    const eight = el('input', 'switch');
-    eight.type = 'checkbox';
-    eight.onchange = () => send({ eightD: eight.checked });
-    const eightLine = el('label', 'field');
-    eightLine.append(el('span', '', W.fx8d), eight);
+    const toggle = (text, key) => {
+      const c = el('input', 'switch'), line = el('label', 'field');
+      c.type = 'checkbox';
+      c.onchange = () => { F[key] = c.checked; send({ [key]: c.checked }); };
+      line.append(el('span', '', text), c);
+      return [line, () => { c.checked = (key === 'keepPitch' || F.on) && !!F[key]; }];
+    };
+    const toggles = [toggle(W.fx8d, 'eightD'), toggle(W.fxKaraoke, 'karaoke'), toggle(W.fxKeepPitch, 'keepPitch')];
 
-    box.append(chips, note, el('h3', '', W.fxEq), eq, ...rows.map((r) => r[0]), eightLine);
+    box.append(chips, note, el('h3', '', W.fxEq), eq, ...rows.map((r) => r[0]), ...toggles.map((t) => t[0]));
 
     refresh = () => {
       for (const [p, b] of chipFor) b.classList.toggle('main', F.on ? F.preset === p : p === 'off');
       note.hidden = !F.limited;
       eq.paint();
       for (const [, sync] of rows) sync();
-      eight.checked = F.on && F.eightD;
+      for (const [, sync] of toggles) sync();
     };
     refresh();
   }

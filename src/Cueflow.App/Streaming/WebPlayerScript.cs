@@ -171,12 +171,13 @@ internal static class WebPlayerScript
   // not protected (DRM) and not from another origin: otherwise the element is left exactly as it is.
   let fx = null, ac = null, graph = null;
   const BANDS = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
-  const needsGraph = () => !!fx && (fx.eq.some(g => Math.abs(g) > 0.05) || fx.reverb > 0 || fx.echo > 0 || fx.eightD);
+  const needsGraph = () => !!fx && (fx.eq.some(g => Math.abs(g) > 0.05) || fx.reverb > 0 || fx.echo > 0 || fx.eightD
+    || fx.muffle > 0 || fx.thin > 0 || fx.warmth > 0 || fx.width !== 1 || fx.karaoke);
   const rate = (el) => {
     const s = fx ? fx.speed : 1;
     if (s === 1 && !el.__rated) return;
     try {
-      el.preservesPitch = s === 1;
+      el.preservesPitch = s === 1 || !!fx?.keepPitch;
       el.defaultPlaybackRate = s;
       if (Math.abs(el.playbackRate - s) > 0.001) el.playbackRate = s;
       el.__rated = s !== 1;
@@ -198,18 +199,43 @@ internal static class WebPlayerScript
     const eq = BANDS.map((f, i) => { const b = ac.createBiquadFilter(); b.type = i === 0 ? 'lowshelf' : i === 9 ? 'highshelf' : 'peaking'; b.frequency.value = f; b.Q.value = 1.4; return b; });
     const delay = ac.createDelay(2), verb = ac.createConvolver(), pan = ac.createStereoPanner(), lfo = ac.createOscillator(), limit = ac.createDynamicsCompressor();
     limit.threshold.value = -3; limit.knee.value = 0; limit.ratio.value = 20; limit.attack.value = 0.003; limit.release.value = 0.2;
-    let tail = input;
+    // Mid and side: the side scaled for width, the middle (where the voice sits) dropped for karaoke, its bass kept.
+    input.channelCount = 2; input.channelCountMode = 'explicit';
+    const split = ac.createChannelSplitter(2), join = ac.createChannelMerger(2);
+    const half = (v) => { const n = g(); n.gain.value = v; return n; };
+    const midL = half(0.5), midR = half(0.5), sideL = half(0.5), sideR = half(-0.5), mid = g(), side = g(), midGain = g(), bass = ac.createBiquadFilter(), bassGain = g(), width = g(), minus = half(-1);
+    bass.type = 'lowpass'; bass.frequency.value = 160;
+    input.connect(split);
+    split.connect(midL, 0); split.connect(midR, 1); split.connect(sideL, 0); split.connect(sideR, 1);
+    midL.connect(mid); midR.connect(mid); sideL.connect(side); sideR.connect(side);
+    mid.connect(midGain); mid.connect(bass); bass.connect(bassGain);
+    for (const n of [midGain, bassGain]) { n.connect(join, 0, 0); n.connect(join, 0, 1); }
+    side.connect(width); width.connect(join, 0, 0); width.connect(minus); minus.connect(join, 0, 1);
+    const low = ac.createBiquadFilter(), high = ac.createBiquadFilter(), drive = ac.createWaveShaper();
+    low.type = 'lowpass'; high.type = 'highpass'; drive.oversample = '2x';
+    join.connect(high); high.connect(low); low.connect(drive);
+    let tail = drive;
     for (const b of eq) { tail.connect(b); tail = b; }
     tail.connect(sum); tail.connect(delay); delay.connect(fb); fb.connect(delay); delay.connect(echoWet); echoWet.connect(sum);
     sum.connect(dry); dry.connect(mix); sum.connect(verb); verb.connect(wet); wet.connect(mix);
     mix.connect(pan); pan.connect(limit); limit.connect(ac.destination);
     lfo.connect(depth); depth.connect(pan.pan); lfo.start();
-    return { input, eq, delay, fb, echoWet, verb, wet, dry, lfo, depth, room: -1 };
+    return { input, eq, delay, fb, echoWet, verb, wet, dry, lfo, depth, low, high, drive, midGain, bassGain, width, room: -1, warmth: -1 };
   };
   const tune = () => {
     graph.eq.forEach((b, i) => { b.gain.value = fx.eq[i] || 0; });
     graph.input.gain.value = Math.pow(10, -Math.max(0, ...fx.eq) * 0.5 / 20); // headroom for the boost
     graph.delay.delayTime.value = fx.echoMs / 1000;
+    graph.low.frequency.value = fx.muffle > 0 ? 18000 * Math.pow(0.02, fx.muffle) : 22000;
+    graph.high.frequency.value = fx.thin > 0 ? 20 * Math.pow(70, fx.thin) : 10;
+    graph.width.gain.value = fx.karaoke ? Math.max(1, fx.width) * 1.4 : fx.width;
+    graph.midGain.gain.value = fx.karaoke ? 0 : 1;
+    graph.bassGain.gain.value = fx.karaoke ? 1 : 0;
+    if (graph.warmth !== fx.warmth) {
+      const k = fx.warmth * 4;
+      graph.drive.curve = k > 0 ? Float32Array.from({ length: 1024 }, (_, i) => Math.tanh(k * (i / 511.5 - 1)) / Math.tanh(k)) : null;
+      graph.warmth = fx.warmth;
+    }
     graph.fb.gain.value = fx.echo * 0.6;
     graph.echoWet.gain.value = fx.echo;
     if (fx.reverb > 0 && graph.room !== fx.room) { graph.verb.buffer = impulse(fx.room); graph.room = fx.room; }

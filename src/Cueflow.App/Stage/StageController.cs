@@ -117,6 +117,15 @@ internal sealed partial class StageController : IDisposable
             ["speed"] = e.Speed,
             ["echo"] = e.Echo,
             ["eightD"] = e.EightD,
+            ["eightDRate"] = e.EightDRate,
+            ["room"] = e.Room,
+            ["echoMs"] = e.EchoMs,
+            ["muffle"] = e.Muffle,
+            ["thin"] = e.Thin,
+            ["warmth"] = e.Warmth,
+            ["width"] = e.Width,
+            ["karaoke"] = e.Karaoke,
+            ["keepPitch"] = e.KeepPitch,
             ["limited"] = _players?.FxLimited ?? false,
         });
     }
@@ -140,6 +149,15 @@ internal sealed partial class StageController : IDisposable
                 if (F(set["speed"]) is { } speed) s.Speed = speed;
                 if (F(set["echo"]) is { } echo) s.Echo = echo;
                 if (set["eightD"] is JsonValue on && on.TryGetValue<bool>(out var eight)) s.EightD = eight;
+                if (F(set["eightDRate"]) is { } turn) s.EightDRate = turn;
+                if (F(set["room"]) is { } room) s.Room = room;
+                if (F(set["echoMs"]) is { } ms) s.EchoMs = ms;
+                if (F(set["muffle"]) is { } muffle) s.Muffle = muffle;
+                if (F(set["thin"]) is { } thin) s.Thin = thin;
+                if (F(set["warmth"]) is { } warmth) s.Warmth = warmth;
+                if (F(set["width"]) is { } width) s.Width = width;
+                if (set["karaoke"] is JsonValue kv && kv.TryGetValue<bool>(out var karaoke)) s.Karaoke = karaoke;
+                if (set["keepPitch"] is JsonValue pk && pk.TryGetValue<bool>(out var keep)) s.KeepPitch = keep;
                 s.Enabled = true;
                 s.Preset = "custom";
             });
@@ -407,6 +425,7 @@ internal sealed partial class StageController : IDisposable
             ["volume"] = _playback.Volume,
             ["rate"] = _players?.Rate ?? 1,
             ["fx"] = _effects?.Current.Enabled ?? false,
+            ["ownFile"] = _media.IsLocalActive,
             ["fxLimited"] = _players?.FxLimited ?? false,
             ["liked"] = _playback.Liked,
             ["service"] = Service(),
@@ -636,6 +655,7 @@ internal sealed partial class StageController : IDisposable
             case "settings": SettingsRequested?.Invoke(); break;
             case "accounts": AccountsRequested?.Invoke(); break;
             case "fx": OnEffectsCommand(m); break;
+            case "moment": OnMomentCommand(m); break;
             case "lib": _ = ShowLibraryAsync(Text("source") ?? ""); break;
             case "libOpen": _sentList = null; _ = OpenListAsync(Text("url") ?? ""); break;
             case "libClose": _openList = null; break;

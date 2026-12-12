@@ -10,7 +10,7 @@ namespace Cueflow.Audio.Dsp;
 /// </summary>
 internal sealed class EffectsEngine
 {
-    public static readonly string[] Presets = { "off", "nightcore", "slowed", "8d", "bass", "echo" };
+    public static readonly string[] Presets = { "off", "nightcore", "slowed", "8d", "bass", "echo", "underwater", "radio", "karaoke" };
 
     private readonly ConfigStore? _config;
     private volatile EffectsSettings _current;
@@ -81,6 +81,7 @@ internal sealed class EffectsEngine
         s.Eq = new float[10];
         s.Reverb = 0; s.Room = 0.7f; s.Pitch = 0; s.Speed = 1;
         s.EightD = false; s.EightDRate = 0.125f; s.Echo = 0; s.EchoMs = 320;
+        s.Muffle = 0; s.Thin = 0; s.Warmth = 0; s.Width = 1; s.Karaoke = false; s.KeepPitch = false;
         s.Enabled = preset != "off";
         switch (preset)
         {
@@ -99,6 +100,16 @@ internal sealed class EffectsEngine
                 break;
             case "bass":
                 s.Eq = new float[] { 9, 7, 5, 2, 0, 0, 0, 0, 1, 1 };
+                break;
+            case "underwater":
+                s.Muffle = 0.72f;
+                s.Reverb = 0.35f; s.Room = 0.6f;
+                break;
+            case "radio":
+                s.Thin = 0.55f; s.Muffle = 0.3f; s.Warmth = 0.5f; s.Width = 0;
+                break;
+            case "karaoke":
+                s.Karaoke = true;
                 break;
             case "echo":
                 s.Echo = 0.45f; s.EchoMs = 340;

@@ -322,6 +322,15 @@ internal sealed class EffectsSettings
     public float Echo { get; set; }
     public float EchoMs { get; set; } = 320;
 
+    // The web players only: muffled (low-pass), thin radio sound (high-pass), warmth (soft drive),
+    // stereo width (1 = as is), the centred voice taken out, and speed that keeps the pitch.
+    public float Muffle { get; set; }
+    public float Thin { get; set; }
+    public float Warmth { get; set; }
+    public float Width { get; set; } = 1;
+    public bool Karaoke { get; set; }
+    public bool KeepPitch { get; set; }
+
     /// <summary>Route other apps through Cueflow: the virtual cable render device id (e.g. "CABLE Input").</summary>
     public string? CableDeviceId { get; set; }
 
@@ -350,6 +359,10 @@ internal sealed class EffectsSettings
         EightDRate = Clamp(EightDRate, 0.02f, 1, 0.125f);
         Echo = Clamp(Echo, 0, 1, 0);
         EchoMs = Clamp(EchoMs, 40, 1500, 320);
+        Muffle = Clamp(Muffle, 0, 1, 0);
+        Thin = Clamp(Thin, 0, 1, 0);
+        Warmth = Clamp(Warmth, 0, 1, 0);
+        Width = Clamp(Width, 0, 2, 1);
         RoutedApps ??= new List<string>();
     }
 

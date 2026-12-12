@@ -62,7 +62,8 @@ You sign in on each service's real website, inside Cueflow. The platform menu li
 - **Smooth transitions:** a fade out at the end of a track and a gentle fade in at the start of the next one.
 - **Live video wallpaper** on the desktop while a song with a saved video plays.
 
-- **Sound effects on the stage:** Nightcore, Slowed + Reverb, 8D, bass, echo and a 10-band equalizer. Speed works everywhere; the other effects only where the service does not play protected (DRM) sound.
+- **Sound effects on the stage:** Nightcore, Slowed + Reverb, 8D, bass, echo, underwater, old radio, vocal removal, a wave equalizer and more knobs. Speed works everywhere; the other effects only where the service does not play protected (DRM) sound.
+- **Send a moment:** pick a part of a song and copy its link or a picture card; cut a real MP3 clip from your own files.
 
 ### 🌍 Languages
 Ukrainian, English, German, Spanish, French, Japanese, Korean, Portuguese (Brazil), Turkish and Chinese (Simplified).
