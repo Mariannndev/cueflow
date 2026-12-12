@@ -62,6 +62,7 @@ You sign in on each service's real website, inside Cueflow. The platform menu li
 - **Smooth transitions:** a fade out at the end of a track and a gentle fade in at the start of the next one.
 - **Live video wallpaper** on the desktop while a song with a saved video plays.
 
+- **"E" badge** on explicit tracks, and a **mark on the list's scroll rail** that jumps to the playing track.
 - **Paste a link into search:** a Spotify, YouTube (Music) or SoundCloud track link becomes the result, ready to play or add.
 - **Undo instead of "Are you sure?":** deleting a playlist happens at once, with Undo in the notice.
 - **Sleep timer:** pause after 15–90 minutes or at the end of the track, with a soft fade.
