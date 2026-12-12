@@ -62,7 +62,11 @@ You sign in on each service's real website, inside Cueflow. The platform menu li
 - **Smooth transitions:** a fade out at the end of a track and a gentle fade in at the start of the next one.
 - **Live video wallpaper** on the desktop while a song with a saved video plays.
 
-- **Lyrics**: ten animated styles, sizes up to 300 %, backing vocals in brackets shown aside.
+- **Lyrics**: eighteen animated styles, 36 fonts, sizes up to 300 %, backing vocals in brackets shown aside, on the left, in the middle or on the right.
+- **Backgrounds**: the music video, the cover alone, or a live scene (rain, snow, neon, stars, aurora, bokeh) that moves with the sound; dots above the player pick another video of the song or of the artist.
+- **Visualizer** in time with the music: bars, a ring around the cover, a wave or a glow.
+- **Stage layouts**: covers in a row, in a column at the side, lying flat or a single one; the middle cover can turn into a spinning vinyl record.
+- **Stickers**: cut the subject out of a photo (on your PC) or add a photo as it is, then drag, resize and turn it on the stage.
 - **Output device**: Cueflow can play through chosen speakers or headphones without changing other apps.
 - **Settings search** (Ctrl+F in the settings window) and **your own hotkeys**: change, clear or reset each combination; volume up/down can have keys too.
 - **"E" badge** on explicit tracks, and a **mark on the list's scroll rail** that jumps to the playing track.
