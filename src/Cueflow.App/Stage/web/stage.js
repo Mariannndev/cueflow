@@ -716,7 +716,7 @@ function applyState(s) {
   Object.assign(S, { playing: s.playing, pos: s.pos, at: now, dur: s.dur, track: s.track });
   S.service = s.service ?? null;
   S.rate = s.rate || 1;
-  Fx.state(!!s.fx, !!s.fxLimited);
+  if ('fx' in s) Fx.state(s.fx, !!s.fxLimited);
   if (s.repeat && performance.now() - modeTouched > 1500) { S.repeat = s.repeat; S.shuffle = !!s.shuffle; }
   if (s.platforms) S.platforms = s.platforms;
   renderPlatforms();

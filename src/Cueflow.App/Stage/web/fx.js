@@ -18,6 +18,69 @@ const Fx = (() => {
     return r;
   }
 
+  // The equalizer as one wave: a smooth line through the ten bands. Drag across it to shape it,
+  // double-click a point to flatten it, or move a focused point with the arrow keys.
+  const W_ = 288, H_ = 124, PAD = 10, BASE = 104;
+  const xOf = (i) => PAD + i * (W_ - 2 * PAD) / (HZ.length - 1);
+  const yOf = (db) => PAD + (12 - db) / 24 * (BASE - 2 * PAD);
+  const svg = (tag, attrs) => {
+    const n = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    return n;
+  };
+  function path(p) { // Catmull-Rom as Béziers
+    let d = `M${p[0][0]} ${p[0][1]}`;
+    for (let i = 0; i < p.length - 1; i++) {
+      const a = p[i - 1] ?? p[i], b = p[i], c = p[i + 1], e = p[i + 2] ?? c;
+      d += `C${b[0] + (c[0] - a[0]) / 6} ${b[1] + (c[1] - a[1]) / 6} ${c[0] - (e[0] - b[0]) / 6} ${c[1] - (e[1] - b[1]) / 6} ${c[0]} ${c[1]}`;
+    }
+    return d;
+  }
+  function wave() {
+    const root = svg('svg', { class: 'eqwave', viewBox: `0 0 ${W_} ${H_}`, role: 'group', 'aria-label': W.fxEq });
+    const zero = svg('line', { class: 'zero', x1: PAD, x2: W_ - PAD, y1: yOf(0), y2: yOf(0) });
+    const area = svg('path', { class: 'area' }), line = svg('path', { class: 'line' });
+    root.append(zero, area, line);
+    const set = (i, db) => {
+      if (!F.on) F.eq = HZ.map(() => 0);
+      F.on = true;
+      F.eq[i] = Math.round(Math.max(-12, Math.min(12, db)) * 2) / 2;
+      root.paint();
+      send({ eq: F.eq });
+    };
+    const dots = HZ.map((hz, i) => {
+      const dot = svg('circle', { r: 4.5, cx: xOf(i), tabindex: 0, role: 'slider', 'aria-label': hz + ' Hz', 'aria-valuemin': -12, 'aria-valuemax': 12 });
+      dot.onkeydown = (e) => {
+        const step = { ArrowUp: 1, ArrowDown: -1 }[e.key];
+        if (!step) return;
+        e.preventDefault(); e.stopPropagation();
+        set(i, (F.on ? F.eq[i] : 0) + step);
+      };
+      dot.ondblclick = () => set(i, 0);
+      const label = svg('text', { x: xOf(i), y: H_ - 4 });
+      label.textContent = hz;
+      root.append(dot, label);
+      return dot;
+    });
+    let drawing = false;
+    const drag = (e) => {
+      const r = root.getBoundingClientRect();
+      const x = (e.clientX - r.left) * W_ / r.width, y = (e.clientY - r.top) * H_ / r.height;
+      const i = Math.max(0, Math.min(HZ.length - 1, Math.round((x - PAD) / (W_ - 2 * PAD) * (HZ.length - 1))));
+      set(i, 12 - (y - PAD) / (BASE - 2 * PAD) * 24);
+    };
+    root.onpointerdown = (e) => { if (e.detail > 1) return; drawing = true; root.setPointerCapture(e.pointerId); drag(e); e.preventDefault(); };
+    root.onpointermove = (e) => { if (drawing) drag(e); };
+    root.onpointerup = root.onpointercancel = () => { drawing = false; };
+    root.paint = () => {
+      const p = HZ.map((_, i) => [xOf(i), yOf(F.on ? F.eq[i] : 0)]);
+      line.setAttribute('d', path(p));
+      area.setAttribute('d', `${path(p)}L${xOf(HZ.length - 1)} ${BASE}L${xOf(0)} ${BASE}Z`);
+      dots.forEach((d, i) => { d.setAttribute('cy', p[i][1]); d.setAttribute('aria-valuenow', F.on ? F.eq[i] : 0); });
+    };
+    return root;
+  }
+
   function draw() {
     box.replaceChildren(el('h3', '', W.fx));
     const chips = el('div', 'chips');
@@ -29,16 +92,7 @@ const Fx = (() => {
     });
     const note = el('p', 'note', W.fxLimited);
 
-    const eq = el('div', 'eq10');
-    const bands = HZ.map((hz, i) => {
-      const r = slider(-12, 12, 0.5, (v) => { F.eq[i] = v; send({ eq: F.eq }); });
-      r.setAttribute('aria-label', hz + ' Hz');
-      r.ondblclick = () => { r.value = 0; r.oninput(); };
-      const col = el('label');
-      col.append(r, el('span', '', hz));
-      eq.append(col);
-      return r;
-    });
+    const eq = wave();
 
     const row = (text, key, min, max, step, format) => {
       const line = el('label', 'field'), value = el('i');
@@ -69,7 +123,7 @@ const Fx = (() => {
     refresh = () => {
       for (const [p, b] of chipFor) b.classList.toggle('main', F.on ? F.preset === p : p === 'off');
       note.hidden = !F.limited;
-      bands.forEach((r, i) => { if (document.activeElement !== r) r.value = F.on ? F.eq[i] : 0; });
+      eq.paint();
       for (const [, sync] of rows) sync();
       eight.checked = F.on && F.eightD;
     };
