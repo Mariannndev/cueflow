@@ -1,16 +1,57 @@
 'use strict';
 // The clock and the lyrics line: what they show, and how the owner wants them to look.
 
+// Fonts that come with Windows and have every Ukrainian letter. [name, CSS stack, group, weight for one-weight faces,
+// true when the font comes with Office (shown only where it is installed)].
 const FONTS = {
-  slim: ['Bahnschrift', '"Bahnschrift Light Condensed", Bahnschrift, sans-serif'],
-  plain: ['Segoe UI', '"Segoe UI Variable Display", "Segoe UI", sans-serif'],
-  serif: ['Georgia', 'Georgia, serif'],
-  book: ['Cambria', 'Cambria, Georgia, serif'],
-  mono: ['Consolas', 'Consolas, monospace'],
-  heavy: ['Impact', 'Impact, "Arial Black", sans-serif'],
-  hand: ['Segoe Print', '"Segoe Print", "Comic Sans MS", cursive'],
-  script: ['Gabriola', 'Gabriola, Georgia, serif'],
+  plain: ['Segoe UI', '"Segoe UI Variable Display", "Segoe UI", sans-serif', 'sans'],
+  light: ['Segoe UI Light', '"Segoe UI Variable Display", "Segoe UI", sans-serif', 'sans', 300],
+  slim: ['Bahnschrift', '"Bahnschrift Light Condensed", Bahnschrift, sans-serif', 'sans'],
+  arial: ['Arial', 'Arial, sans-serif', 'sans'],
+  calibri: ['Calibri', 'Calibri, "Segoe UI", sans-serif', 'sans'],
+  candara: ['Candara', 'Candara, "Segoe UI", sans-serif', 'sans'],
+  corbel: ['Corbel', 'Corbel, "Segoe UI", sans-serif', 'sans'],
+  tahoma: ['Tahoma', 'Tahoma, sans-serif', 'sans'],
+  verdana: ['Verdana', 'Verdana, sans-serif', 'sans'],
+  trebuchet: ['Trebuchet MS', '"Trebuchet MS", sans-serif', 'sans'],
+  lucida: ['Lucida Sans', '"Lucida Sans Unicode", sans-serif', 'sans', 400],
+  franklin: ['Franklin Gothic', '"Franklin Gothic Medium", Arial, sans-serif', 'sans', 400],
+  gothic: ['Century Gothic', '"Century Gothic", "Segoe UI", sans-serif', 'sans', 0, true],
+  serif: ['Georgia', 'Georgia, serif', 'serif'],
+  book: ['Cambria', 'Cambria, Georgia, serif', 'serif'],
+  constantia: ['Constantia', 'Constantia, Georgia, serif', 'serif'],
+  palatino: ['Palatino', '"Palatino Linotype", Georgia, serif', 'serif'],
+  times: ['Times New Roman', '"Times New Roman", serif', 'serif'],
+  sitka: ['Sitka', '"Sitka Banner", "Sitka Text", Georgia, serif', 'serif'],
+  sylfaen: ['Sylfaen', 'Sylfaen, Georgia, serif', 'serif', 400],
+  garamond: ['Garamond', 'Garamond, Georgia, serif', 'serif', 0, true],
+  bookman: ['Bookman', '"Bookman Old Style", Georgia, serif', 'serif', 0, true],
+  hand: ['Segoe Print', '"Segoe Print", "Comic Sans MS", cursive', 'hand'],
+  pen: ['Segoe Script', '"Segoe Script", "Segoe Print", cursive', 'hand'],
+  script: ['Gabriola', 'Gabriola, Georgia, serif', 'hand', 400],
+  ink: ['Ink Free', '"Ink Free", "Segoe Print", cursive', 'hand', 400],
+  comic: ['Comic Sans', '"Comic Sans MS", cursive', 'hand'],
+  corsiva: ['Monotype Corsiva', '"Monotype Corsiva", Gabriola, serif', 'hand', 400, true],
+  mistral: ['Mistral', 'Mistral, "Segoe Script", cursive', 'hand', 400, true],
+  heavy: ['Impact', 'Impact, "Arial Black", sans-serif', 'bold', 400],
+  black: ['Arial Black', '"Arial Black", Impact, sans-serif', 'bold', 900],
+  segoeblack: ['Segoe UI Black', '"Segoe UI", sans-serif', 'bold', 900],
+  condensed: ['Haettenschweiler', 'Haettenschweiler, Impact, sans-serif', 'bold', 400, true],
+  mono: ['Consolas', 'Consolas, monospace', 'mono'],
+  courier: ['Courier New', '"Courier New", monospace', 'mono'],
+  console: ['Lucida Console', '"Lucida Console", Consolas, monospace', 'mono', 400],
 };
+// An Office font is offered only where it is installed: drawn in it, a line comes out wider or narrower than in the fallbacks.
+const fontHere = (() => {
+  const seen = {}, c = document.createElement('canvas').getContext('2d'), probe = 'Hamburgefonstiv Щастя 0123';
+  const width = (stack) => { c.font = `40px ${stack}`; return c.measureText(probe).width; };
+  return (key) => {
+    const f = FONTS[key];
+    if (!f[4]) return true;
+    if (!(key in seen)) { const name = f[1].split(',')[0]; seen[key] = ['monospace', 'serif'].every(fb => width(`${name}, ${fb}`) !== width(fb)); }
+    return seen[key];
+  };
+})();
 const Look = (() => {
   const DEFAULT = {
     clock: { on: true, font: 'slim', size: 100, color: '', place: 'tc', h12: false, sec: false, date: false },
@@ -89,14 +130,16 @@ const Look = (() => {
     c.hidden = !K.on;
     c.dataset.place = K.place;
     c.style.setProperty('--size', K.size / 100);
-    c.style.fontFamily = (FONTS[K.font] || FONTS.slim)[1];
-    c.style.fontWeight = K.font === 'slim' ? 300 : 400;
+    const cf = FONTS[K.font] || FONTS.slim, tf = FONTS[T.font] || FONTS.plain;
+    c.style.fontFamily = cf[1];
+    c.style.fontWeight = cf[3] || (K.font === 'slim' ? 300 : 400);
     c.style.color = K.color === 'cover' ? 'var(--accent)' : K.color;
     y.dataset.place = T.place;
     y.dataset.style = reduced.matches ? 'fade' : validStyle(T.style);
     y.classList.toggle('solo', !T.next);
     y.style.setProperty('--size', T.size / 100);
-    y.style.fontFamily = (FONTS[T.font] || FONTS.plain)[1];
+    y.style.fontFamily = tf[1];
+    if (tf[3]) y.style.setProperty('--lweight', tf[3]); else y.style.removeProperty('--lweight');
     y.style.setProperty('--ink', T.color === 'cover' ? 'var(--accent)' : T.color || '#f7f7fa');
     clock(true);
     roomSoon();
@@ -118,6 +161,28 @@ const Look = (() => {
     for (const [v, t] of options) { const o = el('option', '', t); o.value = v; s.append(o); }
     s.value = L[part][key];
     s.onchange = () => change(part, key, s.value);
+    return s;
+  }
+  // Fonts in groups, each name written in its own font; one the computer lacks is left out (unless it is the chosen one).
+  function fontSelect(part, keys) {
+    const s = el('select'), now = L[part].font;
+    for (const g of ['sans', 'serif', 'hand', 'bold', 'mono']) {
+      const group = el('optgroup');
+      group.label = W.fontGroups[g];
+      for (const k of keys) {
+        const f = FONTS[k];
+        if (f[2] !== g || (!fontHere(k) && k !== now)) continue;
+        const o = el('option', '', f[0]);
+        o.value = k;
+        o.style.fontFamily = f[1];
+        if (f[3]) o.style.fontWeight = f[3];
+        group.append(o);
+      }
+      if (group.children.length) s.append(group);
+    }
+    s.value = FONTS[now] ? now : part === 'clock' ? 'slim' : 'plain';
+    s.style.fontFamily = (FONTS[s.value] || FONTS.plain)[1];
+    s.onchange = () => { s.style.fontFamily = FONTS[s.value][1]; change(part, 'font', s.value); };
     return s;
   }
   function check(part, key) {
@@ -156,14 +221,14 @@ const Look = (() => {
     return w;
   }
   function render() {
-    const fonts = Object.entries(FONTS).map(([k, v]) => [k, v[0]]), K = [], T = [];
+    const fonts = Object.keys(FONTS), K = [], T = [];
     K.push(field(W.clockOn, check('clock', 'on')));
     if (L.clock.on) K.push(
-      field(W.font, select('clock', 'font', fonts)), field(W.size, size('clock', 40, 160)), field(W.color, color('clock')),
+      field(W.font, fontSelect('clock', fonts)), field(W.size, size('clock', 40, 160)), field(W.color, color('clock')),
       field(W.place, select('clock', 'place', Object.entries(W.clockPlaces))),
       field(W.h12, check('clock', 'h12')), field(W.sec, check('clock', 'sec')), field(W.date, check('clock', 'date')));
     T.push(
-      field(W.style, select('lyrics', 'style', Object.entries(W.styles))), field(W.font, select('lyrics', 'font', fonts)), field(W.size, size('lyrics', 70, 300)),
+      field(W.style, select('lyrics', 'style', Object.entries(W.styles))), field(W.font, fontSelect('lyrics', fonts)), field(W.size, size('lyrics', 70, 300)),
       field(W.color, color('lyrics')), field(W.place, select('lyrics', 'place', Object.entries(W.lyricPlaces))), field(W.nextLine, check('lyrics', 'next')));
     const own = pill(W.ownText, 'i-edit', openText), full = pill(W.karaoke, 'i-text', (e) => { e.stopPropagation(); toggle(false); karaoke(true); });
     box.replaceChildren(el('h3', '', W.clock), ...K, el('h3', '', W.lyrics), ...T, own, full);
