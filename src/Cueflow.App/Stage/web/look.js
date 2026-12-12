@@ -16,22 +16,70 @@ const Look = (() => {
     clock: { on: true, font: 'slim', size: 100, color: '', place: 'tc', h12: false, sec: false, date: false },
     lyrics: { style: 'fade', font: 'plain', size: 100, color: '', place: 'below', next: true },
   };
-  const mix = (v) => ({ clock: { ...DEFAULT.clock, ...v?.clock }, lyrics: { ...DEFAULT.lyrics, ...v?.lyrics } });
+  const validStyle = (s) => (s && Object.hasOwn(Words.uk.styles, s) ? s : DEFAULT.lyrics.style);
+  const mix = (v) => {
+    const lyrics = { ...DEFAULT.lyrics, ...v?.lyrics };
+    lyrics.style = validStyle(lyrics.style);
+    lyrics.size = clamp(+lyrics.size || DEFAULT.lyrics.size, 70, 300);
+    return { clock: { ...DEFAULT.clock, ...v?.clock }, lyrics };
+  };
   let L = mix(stored('look', null)), saving;
   const box = $('#look');
 
+  // Large lyrics stay inside the room left by the player and covers so big sizes never cover the buttons.
+  function fitLyrics() {
+    const y = $('#lyrics');
+    if (!y) return;
+    y.style.setProperty('--fit', 1);
+    const r = y.getBoundingClientRect();
+    if (!r.height || !r.width) return;
+    let avail;
+    if (document.documentElement.classList.contains('karaoke')) {
+      avail = innerHeight - 64;
+    } else {
+      const d = $('#dock')?.getBoundingClientRect(), car = $('#carousel')?.getBoundingClientRect(), c = $('#clock');
+      const place = y.dataset.place;
+      if (place === 'below') {
+        const dm = $('#demo'), floor = narrow.matches && d ? (dm && !dm.hidden ? Math.min(d.top, dm.getBoundingClientRect().top) : d.top) : innerHeight - 2;
+        avail = floor - r.top - 10;
+      } else if (place === 'bottom') {
+        avail = narrow.matches && car ? r.bottom - (car.bottom - 14) - 8 : d ? r.bottom - d.bottom - 12 : innerHeight - 24;
+      } else {
+        const ceiling = c && !c.hidden && c.dataset.place === 'tc' ? Math.min(c.getBoundingClientRect().bottom + 8, r.bottom - 68) : 12;
+        avail = r.bottom - Math.max(12, ceiling);
+      }
+    }
+    let fit = 1;
+    if (avail > 36 && r.height > avail) {
+      fit = clamp(Math.sqrt(avail / r.height) * 0.96, 0.35, 1);
+      y.style.setProperty('--fit', fit.toFixed(3));
+      const r2 = y.getBoundingClientRect();
+      if (r2.height > avail) {
+        fit = clamp(fit * (avail / r2.height) * 0.96, 0.3, 1);
+        y.style.setProperty('--fit', fit.toFixed(3));
+      }
+    }
+    if (y.scrollWidth > y.clientWidth + 2) {
+      fit = clamp(fit * (y.clientWidth / y.scrollWidth) * 0.96, 0.3, 1);
+      y.style.setProperty('--fit', fit.toFixed(3));
+    }
+  }
   // The clock in a corner may meet the player (and its buttons) in a small window: then it steps aside.
   function room() {
     const c = $('#clock'), d = $('#dock');
-    if (!c || !d) return;
-    c.classList.remove('crowded');
-    if (c.hidden) return;
-    const a = c.getBoundingClientRect(), b = d.getBoundingClientRect();
-    if (a.width && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) c.classList.add('crowded');
+    if (c && d) {
+      c.classList.remove('crowded');
+      if (!c.hidden) {
+        const a = c.getBoundingClientRect(), b = d.getBoundingClientRect();
+        if (a.width && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) c.classList.add('crowded');
+      }
+    }
+    fitLyrics();
   }
   let roomAt = 0;
   const roomSoon = () => { cancelAnimationFrame(roomAt); roomAt = requestAnimationFrame(room); };
   addEventListener('resize', roomSoon);
+  reduced.addEventListener('change', apply);
   try { const ro = new ResizeObserver(roomSoon); ro.observe($('#clock')); ro.observe($('#dock')); } catch { }
   $('#dock')?.addEventListener('transitionend', roomSoon);
   setInterval(room, 5000); // the panels slide, the time grows a digit
@@ -45,7 +93,7 @@ const Look = (() => {
     c.style.fontWeight = K.font === 'slim' ? 300 : 400;
     c.style.color = K.color === 'cover' ? 'var(--accent)' : K.color;
     y.dataset.place = T.place;
-    y.dataset.style = T.style;
+    y.dataset.style = reduced.matches ? 'fade' : validStyle(T.style);
     y.classList.toggle('solo', !T.next);
     y.style.setProperty('--size', T.size / 100);
     y.style.fontFamily = (FONTS[T.font] || FONTS.plain)[1];
@@ -115,9 +163,9 @@ const Look = (() => {
       field(W.place, select('clock', 'place', Object.entries(W.clockPlaces))),
       field(W.h12, check('clock', 'h12')), field(W.sec, check('clock', 'sec')), field(W.date, check('clock', 'date')));
     T.push(
-      field(W.style, select('lyrics', 'style', Object.entries(W.styles))), field(W.font, select('lyrics', 'font', fonts)), field(W.size, size('lyrics', 70, 220)),
+      field(W.style, select('lyrics', 'style', Object.entries(W.styles))), field(W.font, select('lyrics', 'font', fonts)), field(W.size, size('lyrics', 70, 300)),
       field(W.color, color('lyrics')), field(W.place, select('lyrics', 'place', Object.entries(W.lyricPlaces))), field(W.nextLine, check('lyrics', 'next')));
-    const own = pill(W.ownText, 'i-edit', openText), full = pill(W.karaoke, 'i-text', () => { toggle(false); karaoke(true); });
+    const own = pill(W.ownText, 'i-edit', openText), full = pill(W.karaoke, 'i-text', (e) => { e.stopPropagation(); toggle(false); karaoke(true); });
     box.replaceChildren(el('h3', '', W.clock), ...K, el('h3', '', W.lyrics), ...T, own, full);
   }
   function toggle(on = box.hidden) {
@@ -145,7 +193,7 @@ const Look = (() => {
   $('#wordscancel').onclick = () => { text.hidden = true; };
 
   return {
-    toggle, apply,
+    toggle, apply, fit: fitLyrics,
     get open() { return !box.hidden || !text.hidden; },
     close() { toggle(false); text.hidden = true; },
     set(v) { if (v) { L = mix(v); apply(); } },
@@ -176,7 +224,7 @@ function clock(always) {
 }
 
 // ---------- lyrics ----------
-let lineShown = null;
+let lineShown = null, lineText = '';
 function lyricsTick(p) {
   const L = S.lyrics, ms = (p - S.lyricsShift) * 1000;
   let i = -1;
@@ -186,27 +234,59 @@ function lyricsTick(p) {
   }
   const line = i >= 0 ? L[i][1] : '', nextLine = L[i + 1]?.[1] || '', key = `${i}\n${line}\n${nextLine}`;
   if (key === lineShown) return;
+  const prevText = lineShown === null ? '' : lineText;
   lineShown = key;
-  const [a, b] = $$('#lyrics p'), [now, aside] = voices(line), [next, nextAside] = voices(nextLine);
+  lineText = line;
+  const [now, aside] = voices(line), [next, nextAside] = voices(nextLine), [was, wasAside] = voices(prevText);
+  const y = $('#lyrics'), prev = $('.prev', y), a = $('.now', y), b = $('.next', y);
+  const raw = Look.lyrics.style;
+  const style = reduced.matches || !Object.hasOwn(Words.uk.styles, raw) ? 'fade' : raw;
+  y.dataset.style = style;
   b.replaceChildren(next, ...backing(nextAside));
-  a.className = '';
+  prev.textContent = style === 'stack' && prevText && prevText !== line ? was || wasAside : '';
+  prev.className = 'prev';
+  a.className = 'now';
+  b.className = 'next';
+  if (!now || style === 'fade' || style === 'slide' || style === 'focus' || style === 'glow' || style === 'stack') {
+    a.replaceChildren(now || aside, ...backing(now ? aside : ''));
+  } else if (style === 'wave') {
+    // Letters ripple inside whole-word boxes so long lines still wrap cleanly at spaces.
+    const tokens = now.split(/(\s+)/);
+    let total = 0;
+    for (const tok of tokens) if (!/^\s+$/.test(tok)) total += [...tok].length;
+    const step = Math.min(44, Math.max(16, 920 / (total || 1)));
+    let idx = 0;
+    a.replaceChildren(...tokens.filter(Boolean).map((tok) => {
+      if (/^\s+$/.test(tok)) return document.createTextNode(tok);
+      const wb = el('span', 'wb');
+      wb.append(...[...tok].map((ch) => {
+        const s = el('span', 'w', ch);
+        s.style.animationDelay = `${(idx++ * step).toFixed(0)}ms`;
+        return s;
+      }));
+      return wb;
+    }), ...backing(aside));
+  } else {
+    // Words (or letters) share the line's time by their length; what has been sung already stands there at once.
+    const letters = style === 'type', parts = letters ? [...now] : now.split(/(?<=\s)/), total = [...now].length || 1;
+    const gap = (L[i + 1]?.[0] ?? L[i][0] + 5000) - L[i][0], gone = ms - L[i][0];
+    const len = letters ? Math.min(gap * 0.7, total * 55) : clamp(gap * 0.88, 300, Math.max(900, total * 150));
+    let at = 0;
+    a.replaceChildren(...parts.map((w) => {
+      const s = el('span', 'w', w), n = [...w].length;
+      s.style.animationDelay = `${(at / total * len - gone).toFixed(0)}ms`;
+      if (style === 'karaoke') s.style.animationDuration = `${Math.max(60, n / total * len).toFixed(0)}ms`;
+      else if (style === 'lift') s.style.animationDuration = `${clamp(n / total * len * 1.4, 380, 950).toFixed(0)}ms`;
+      at += n;
+      return s;
+    }), ...backing(aside, len - gone));
+  }
+  Look.fit();
   void a.offsetWidth; // starts the line's animation anew
-  a.className = 'in';
+  a.className = 'now in';
   a.classList.toggle('only-bv', !now && !!aside);
-  const style = reduced.matches ? 'fade' : Look.lyrics.style;
-  if (!now || style === 'fade' || style === 'slide') { a.replaceChildren(now || aside, ...backing(now ? aside : '')); return; }
-  // Words (or letters) share the line's time by their length; what has been sung already stands there at once.
-  const letters = style === 'type', parts = letters ? [...now] : now.split(/(?<=\s)/), total = [...now].length || 1;
-  const gap = (L[i + 1]?.[0] ?? L[i][0] + 5000) - L[i][0], gone = ms - L[i][0];
-  const len = letters ? Math.min(gap * 0.7, total * 55) : clamp(gap * 0.88, 300, Math.max(900, total * 150));
-  let at = 0;
-  a.replaceChildren(...parts.map((w) => {
-    const s = el('span', 'w', w), n = [...w].length;
-    s.style.animationDelay = `${(at / total * len - gone).toFixed(0)}ms`;
-    if (style === 'karaoke') s.style.animationDuration = `${Math.max(60, n / total * len).toFixed(0)}ms`;
-    at += n;
-    return s;
-  }), ...backing(aside, len - gone));
+  if (style === 'stack' && prev.textContent) prev.className = 'prev out';
+  if (style === 'stack' && next) b.className = 'next in-next';
 }
 
 // Backing vocals and shouts come in brackets: "I'm alive (alive!)". They stand aside, smaller and quieter.
