@@ -21,6 +21,7 @@ internal sealed class StageWindow : Window
 {
     private const string VirtualHost = "cueflow.stage", VideoHost = "cueflow.video";
     private const string PlaylistHost = "cueflow.playlists";
+    public const string StickerHost = "cueflow.stickers";
     private const int GWL_STYLE = -16, GWL_EXSTYLE = -20, WS_EX_APPWINDOW = 0x40000, WS_MINIMIZEBOX = 0x20000;
     private const int WM_ACTIVATE = 0x6, WM_SYSCOMMAND = 0x112, SC_MINIMIZE = 0xF020;
 
@@ -251,6 +252,8 @@ internal sealed class StageWindow : Window
             core.SetVirtualHostNameToFolderMapping(VirtualHost, Folder, CoreWebView2HostResourceAccessKind.DenyCors);
             Directory.CreateDirectory(Media.Queue.OwnPlaylists.Folder);
             core.SetVirtualHostNameToFolderMapping(PlaylistHost, Media.Queue.OwnPlaylists.Folder, CoreWebView2HostResourceAccessKind.Allow);
+            Directory.CreateDirectory(Stickers.StickerMaker.Folder);
+            core.SetVirtualHostNameToFolderMapping(StickerHost, Stickers.StickerMaker.Folder, CoreWebView2HostResourceAccessKind.DenyCors);
             core.WebMessageReceived += OnMessage;
             core.NavigationStarting += (_, e) => { if (!e.Uri.StartsWith($"https://{VirtualHost}/", StringComparison.Ordinal)) e.Cancel = true; };
             core.NavigationCompleted += async (_, e) =>

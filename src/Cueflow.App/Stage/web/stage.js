@@ -167,6 +167,8 @@ const KEYS = [ // by distance from the middle: x, y, scale, angle, darkening, op
   { x: 264, y: 24, s: 0.62, r: 38, d: 0.46, o: 1 },
   { x: 330, y: 32, s: 0.5, r: 44, d: 0.7, o: 0 },
 ];
+// The carousel's shape (chosen in the look panel, see layout.js): a row, a column at the side, lying flat, or one cover.
+let deck = 'row';
 function focusIndex() {
   const i = S.items.findIndex((t) => t.key === focusKey);
   return i < 0 ? clamp(S.current, 0, Math.max(0, S.items.length - 1)) : i;
@@ -184,16 +186,23 @@ function layout() {
     const off = i - P, a = Math.min(3, Math.abs(off)), side = Math.sign(off);
     const k = Math.min(2, Math.floor(a)), f = a - k, A = KEYS[k], B = KEYS[k + 1];
     const m = (p) => A[p] + (B[p] - A[p]) * f;
-    const angle = reduced.matches ? 0 : -m('r') * side;
-    c.el.style.transform = `translate(${(m('x') * side).toFixed(2)}px, ${m('y').toFixed(2)}px) rotateY(${angle.toFixed(2)}deg) scale(${m('s').toFixed(4)})`;
+    const angle = reduced.matches ? 0 : -m('r') * side, x = m('x') * side, sc = m('s').toFixed(4);
+    c.el.style.transform =
+      deck === 'column' ? `translate(0px, ${(x * 1.1 + side * Math.min(1, a) * 84).toFixed(2)}px) rotateX(${(-angle * .9).toFixed(2)}deg) scale(${sc})`
+      : deck === 'flat' ? `translate(${(x * 1.12).toFixed(2)}px, ${(-m('y') * 1.4).toFixed(2)}px) scale(${sc})`
+      : deck === 'single' ? `translate(${(x * 1.7).toFixed(2)}px, 0px) scale(${(1.22 - Math.min(1, a) * .3).toFixed(4)})`
+      : `translate(${x.toFixed(2)}px, ${m('y').toFixed(2)}px) rotateY(${angle.toFixed(2)}deg) scale(${sc})`;
+    // Lying flat, all covers lean back towards one point in the middle.
+    c.el.style.perspectiveOrigin = deck === 'flat' ? `${(50 - off * 70).toFixed(1)}% -40%` : '';
     c.el.style.zIndex = 100 - Math.round(a * 10);
-    c.el.style.opacity = span === 1 ? clamp(2 - a, 0, 1) : m('o');
+    c.el.style.opacity = deck === 'single' ? clamp(1 - a * 1.6, 0, 1) : span === 1 ? clamp(2 - a, 0, 1) : m('o');
     c.shade.style.opacity = m('d');
     // A neighbour's caption keeps to the part of its card the middle one doesn't cover; far ones have none.
     const pad = Math.min(1, a) * 78;
-    c.cap.style.paddingLeft = (side > 0 ? pad : 0) + 'px';
-    c.cap.style.paddingRight = (side < 0 ? pad : 0) + 'px';
-    c.cap.style.opacity = a <= 1 ? 1 - a * 0.42 : clamp(0.58 - (a - 1) * 1.2, 0, 1);
+    const across = deck === 'row' || deck === 'flat';
+    c.cap.style.paddingLeft = (across && side > 0 ? pad : 0) + 'px';
+    c.cap.style.paddingRight = (across && side < 0 ? pad : 0) + 'px';
+    c.cap.style.opacity = !across ? clamp(1 - a * 2, 0, 1) : a <= 1 ? 1 - a * 0.42 : clamp(0.58 - (a - 1) * 1.2, 0, 1);
     c.el.classList.toggle('mid', i === mid);
     c.el.classList.toggle('other', i !== S.current);
     c.el.classList.toggle('now', i === S.current); // what plays is marked on its own cover, wherever the carousel looks
@@ -257,20 +266,21 @@ function focusOn(i, ms) {
     if (e.button) return;
     cancelAnimationFrame(anim);
     clearTimeout(settle);
-    d = { x: e.clientX, p: P, moved: false, vx: 0, lx: e.clientX, lt: e.timeStamp, card: e.target.closest('.card')?.dataset.key, go: !!e.target.closest('.go') };
+    const at = deck === 'column' ? e.clientY : e.clientX;
+    d = { x: at, p: P, moved: false, vx: 0, lx: at, lt: e.timeStamp, card: e.target.closest('.card')?.dataset.key, go: !!e.target.closest('.go') };
   });
   box.addEventListener('pointermove', (e) => {
     if (!d) return;
-    const dx = e.clientX - d.x;
+    const at = deck === 'column' ? e.clientY : e.clientX, dx = at - d.x; // a column turns up and down
     if (!d.moved && Math.abs(dx) < 6) return;
     if (!d.moved) box.setPointerCapture(e.pointerId); // only now, so a plain press on the play button stays a click
     d.moved = true;
     box.classList.add('drag');
-    if (e.timeStamp > d.lt) d.vx = 0.7 * (e.clientX - d.lx) / (e.timeStamp - d.lt) + 0.3 * d.vx;
-    d.lx = e.clientX;
+    if (e.timeStamp > d.lt) d.vx = 0.7 * (at - d.lx) / (e.timeStamp - d.lt) + 0.3 * d.vx;
+    d.lx = at;
     d.lt = e.timeStamp;
     const max = Math.max(0, S.items.length - 1);
-    let p = d.p - dx / 156;
+    let p = d.p - dx / (deck === 'column' ? 125 : deck === 'single' ? 260 : 156);
     if (p < 0) p *= 0.3; else if (p > max) p = max + (p - max) * 0.3;
     P = p;
     layout();
@@ -870,5 +880,6 @@ function receive(m) {
     case 'canvas': localVideo(m.url, '#canvas'); break;
     case 'prefs': document.documentElement.classList.toggle('lite', !!m.lite); applyTheme(m.theme); layout(); break;
     case 'act': if (m.act === 'karaoke') karaoke(); else act.lyrics(); break;
+    default: document.dispatchEvent(new CustomEvent('stage-' + m.type, { detail: m })); // the parts in their own files
   }
 }

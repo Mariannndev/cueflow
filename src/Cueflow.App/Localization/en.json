@@ -178,6 +178,7 @@
   "sticker.anchor.clock": "Clock",
   "sticker.anchor.playlist": "Playlist",
   "sticker.straighten": "Straighten",
+  "sticker.readyStage": "Sticker added: drag to move, wheel to resize, Shift+wheel to rotate, right-click to remove.",
   "sticker.remove": "Remove sticker",
   "settings.license": "Licence",
   "license.none": "Not activated. Paste your licence key below.",

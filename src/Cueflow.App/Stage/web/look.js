@@ -232,6 +232,7 @@ const Look = (() => {
       field(W.color, color('lyrics')), field(W.place, select('lyrics', 'place', Object.entries(W.lyricPlaces))), field(W.nextLine, check('lyrics', 'next')));
     const own = pill(W.ownText, 'i-edit', openText), full = pill(W.karaoke, 'i-text', (e) => { e.stopPropagation(); toggle(false); karaoke(true); });
     box.replaceChildren(el('h3', '', W.clock), ...K, el('h3', '', W.lyrics), ...T, own, full);
+    document.dispatchEvent(new CustomEvent('look-render', { detail: box })); // the parts in their own files add theirs
   }
   function toggle(on = box.hidden) {
     if (on) render();
@@ -256,6 +257,7 @@ const Look = (() => {
     text.hidden = true;
   };
   $('#wordscancel').onclick = () => { text.hidden = true; };
+  document.addEventListener('look-rerender', () => { if (!box.hidden) render(); });
 
   return {
     toggle, apply, fit: fitLyrics,

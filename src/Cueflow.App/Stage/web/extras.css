@@ -1,0 +1,64 @@
+/* ---------- the clip dots above the player ---------- */
+#clipdots { display: flex; align-items: center; gap: 2px; height: 32px; padding: 0 2px; }
+#clipdots[hidden] { display: none; }
+#clipdots .dot { all: unset; box-sizing: border-box; display: grid; place-items: center; width: 20px; height: 24px; cursor: pointer; }
+#clipdots .dot::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: rgba(255, 255, 255, .5);
+  box-shadow: 0 1px 5px rgba(0, 0, 0, .55); transition: transform .15s var(--out), background .15s; }
+#clipdots .dot.other::before { background: transparent; border: 1.5px solid rgba(255, 255, 255, .6); } /* the artist's other videos */
+#clipdots .dot:hover::before { transform: scale(1.35); background: #fff; }
+#clipdots .dot.other:hover::before { background: transparent; border-color: #fff; }
+#clipdots .dot[aria-pressed=true][aria-pressed]::before { /* stays lit under the pointer too */  transform: scale(1.3); background: var(--accent); border-color: var(--accent); }
+#clipdots .dot:focus-visible { outline: 2px solid #fff; outline-offset: -2px; border-radius: 6px; }
+html.karaoke #clipdots { opacity: 0; pointer-events: none; }
+
+/* ---------- the visualizer ---------- */
+#bg #viz { width: 100%; height: 100%; }
+html:not([data-viz]) #viz, html[data-viz=off] #viz { display: none; }
+
+/* ---------- stickers ---------- */
+#stickers { position: fixed; inset: 0; pointer-events: none; }
+#stickers[hidden] { display: none; }
+#stickers .sticker { position: absolute; max-width: none; pointer-events: auto; cursor: grab; user-select: none; touch-action: none;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, .45)); transition: filter .15s; }
+#stickers .sticker:hover { filter: drop-shadow(0 8px 20px rgba(0, 0, 0, .55)) brightness(1.04); }
+#stickers .sticker.held { cursor: grabbing; filter: drop-shadow(0 14px 26px rgba(0, 0, 0, .6)); }
+html.karaoke #stickers { display: none; }
+.stickermenu { position: fixed; z-index: 60; display: grid; min-width: 170px; padding: 5px; border-radius: 12px; background: rgba(28, 28, 34, .94);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, .5), inset 0 0 0 1px rgba(255, 255, 255, .1); backdrop-filter: blur(18px); }
+.stickermenu[hidden] { display: none; }
+.stickermenu button { display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.stickermenu button:hover, .stickermenu button:focus-visible { background: rgba(255, 255, 255, .1); outline: none; }
+.stickermenu svg { width: 16px; height: 16px; }
+.stickeradd { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 6px; }
+
+/* ---------- layout: the carousel's shape and the lyrics' side (layout.js) ---------- */
+/* Lying flat: each cover leans back from its bottom edge; the captions stay upright under them. */
+html[data-deck=flat] .card { perspective: 620px; }
+html[data-deck=flat] .card .cover { transform: rotateX(46deg); transform-origin: 50% 100%; }
+html[data-deck=flat] .card.mid .cover { transform: rotateX(34deg); }
+html[data-deck=flat] .cap { margin-top: 4px; }
+
+/* A column or one cover stands at one side, the lyrics on the other, the player at the bottom. */
+html[data-deck=column], html[data-deck=single] { --room-h: calc(100vh - var(--safe-b) - 118px);
+  --deck-off: clamp(150px, calc(var(--room, 760px) / 2 - 135px), 320px); /* the covers as far out as the room between the panels allows */
+  --deck-x: calc(var(--axis) - var(--deck-off)); --lyr-x: calc(var(--axis) - var(--deck-off) + 200px);
+  --lyr-w: min(600px, calc(var(--room, 76vw) / 2 + var(--deck-off) - 216px)); }
+html[data-deck=column][data-side=left], html[data-deck=single][data-side=left] { --deck-x: calc(var(--axis) + var(--deck-off)); --lyr-x: calc(var(--axis) + var(--deck-off) - 200px); }
+html[data-deck=column] #carousel, html[data-deck=single] #carousel { left: var(--deck-x); top: 0; height: var(--room-h); width: calc(var(--cover) * 1.45);
+  -webkit-mask-image: linear-gradient(transparent 2%, #000 22%, #000 80%, transparent 98%); mask-image: linear-gradient(transparent 2%, #000 22%, #000 80%, transparent 98%); touch-action: pan-x; }
+html[data-deck=single] #carousel { -webkit-mask-image: none; mask-image: none; width: calc(var(--cover) * 1.6); }
+html[data-deck=column] #cards, html[data-deck=single] #cards { perspective-origin: 50% 50%; }
+html[data-deck=column] .card, html[data-deck=single] .card { top: calc(50% - 22px); }
+html[data-deck=column] #dock, html[data-deck=single] #dock { top: auto; bottom: calc(var(--safe-b) + 14px); }
+html[data-deck=column] #lyrics, html[data-deck=single] #lyrics { top: calc(var(--room-h) / 2); bottom: auto; width: var(--lyr-w); transform: translateY(-50%); }
+html[data-deck=column][data-side=right] #lyrics, html[data-deck=single][data-side=right] #lyrics { left: var(--lyr-x); right: auto; text-align: left; }
+html[data-deck=column][data-side=left] #lyrics, html[data-deck=single][data-side=left] #lyrics { left: auto; right: calc(100% - var(--lyr-x)); text-align: right; }
+html[data-deck=column] #lyrics .next, html[data-deck=single] #lyrics .next { white-space: normal; }
+
+/* In a row the lyrics keep their height and move to the side of the player. */
+html[data-side=left]:is([data-deck=row], [data-deck=flat]) #lyrics { left: calc(var(--axis) - 390px); transform: none; text-align: left; }
+html[data-side=right]:is([data-deck=row], [data-deck=flat]) #lyrics { left: auto; right: calc(100% - var(--axis) - 390px); transform: none; text-align: right; }
+html[data-deck=column] #lyrics, html[data-deck=single] #lyrics { --lfont: calc(29px * var(--size) * var(--fit)); }
+/* The clock at the top joins the lyrics' side, away from the covers. */
+html:is([data-deck=column], [data-deck=single])[data-side=right] #clock[data-place=tc] { left: var(--lyr-x); transform: none; justify-items: start; }
+html:is([data-deck=column], [data-deck=single])[data-side=left] #clock[data-place=tc] { left: auto; right: calc(100% - var(--lyr-x)); transform: none; justify-items: end; }

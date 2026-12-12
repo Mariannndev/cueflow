@@ -113,6 +113,60 @@ internal sealed class ClipFinder
         return ranked;
     }
 
+    private readonly Dictionary<string, Task<IReadOnlyList<ClipCandidate>>> _artistSearches = new();
+
+    /// <summary>The artist's other music videos (to offer one for a song that has none of its own), best first.</summary>
+    public Task<IReadOnlyList<ClipCandidate>> ArtistVideosAsync(string artist)
+    {
+        var key = Normalize(artist.Split(',', '&')[0]);
+        if (key.Length == 0) return Task.FromResult<IReadOnlyList<ClipCandidate>>(Array.Empty<ClipCandidate>());
+        if (_artistSearches.TryGetValue(key, out var known) && !(known.IsCompleted && known.IsFaulted)) return known;
+        if (_artistSearches.Count > 100) _artistSearches.Clear();
+        return _artistSearches[key] = ArtistVideosNowAsync(artist.Split(',', '&')[0].Trim());
+    }
+
+    private async Task<IReadOnlyList<ClipCandidate>> ArtistVideosNowAsync(string artist)
+    {
+        var q = $"{artist} official music video";
+        var json = await _host.ReadPageAsync("https://www.youtube.com/results?search_query=" + Uri.EscapeDataString(q), ReadResults, TimeSpan.FromSeconds(12));
+        var list = new List<ClipCandidate>();
+        if (json is null) return list;
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            foreach (var r in doc.RootElement.EnumerateArray())
+            {
+                var c = new ClipCandidate(r.GetProperty("id").GetString()!, r.GetProperty("title").GetString() ?? "",
+                    r.GetProperty("channel").GetString() ?? "", ParseTime(r.GetProperty("time").GetString()), 0);
+                if (JudgeArtistVideo(c, artist) is int score) list.Add(c with { Score = score });
+            }
+        }
+        catch (Exception ex) { Log.Warn($"Artist videos unreadable: {ex.Message}"); }
+        Log.Info($"Artist videos '{q}': {list.Count} fit");
+        return list.OrderByDescending(c => c.Score).ToList();
+    }
+
+    /// <summary>A music video by this artist (any song): their name in the title or their own channel, the length of a song,
+    /// and none of the lyric / audio / cover kinds.</summary>
+    internal static int? JudgeArtistVideo(ClipCandidate c, string artist)
+    {
+        if (c.Channel.TrimEnd().EndsWith(" - Topic", StringComparison.OrdinalIgnoreCase)) return null;
+        if (c.Duration > TimeSpan.Zero && (c.Duration < TimeSpan.FromMinutes(1.5) || c.Duration > TimeSpan.FromMinutes(10))) return null;
+        var titleWords = Words(Normalize(c.Title));
+        var titleFold = Words(Fold(c.Title));
+        if (titleWords.Length == 0) return null;
+        foreach (var bad in Unwanted)
+            if (IndexOfWords(titleWords, bad) >= 0 || IndexOfWords(titleFold, bad) >= 0) return null;
+        var credited = SplitArtists(artist);
+        bool inTitle = credited.Any(a => IndexOfWords(titleWords, Words(Normalize(a))) >= 0 || IndexOfWords(titleFold, Words(Fold(a))) >= 0);
+        bool own = IsArtistChannel(c.Channel, credited);
+        if (!inTitle && !own) return null;
+        bool strong = StrongMarkers.Any(m => IndexOfWords(titleWords, m) >= 0 || IndexOfWords(titleFold, m) >= 0);
+        bool basic = strong || BasicMarkers.Any(m => IndexOfWords(titleWords, m) >= 0 || IndexOfWords(titleFold, m) >= 0);
+        if (!basic) return null;
+        return (own ? 3 : 0) + (inTitle ? 2 : 0) + (strong ? 3 : 1);
+    }
+
     private static readonly string[][] Unwanted =
     {
         new[] { "lyric" }, new[] { "lyrics" }, new[] { "текст" }, new[] { "audio" },

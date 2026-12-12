@@ -260,6 +260,7 @@ internal sealed partial class StageController : IDisposable
     private void Enter()
     {
         Log.Info("Stage: on");
+        ReadBackdrop();
         var window = _window = new StageWindow(_web, _config.Current.Stage);
         window.Closed += (_, _) =>
         {
@@ -272,6 +273,7 @@ internal sealed partial class StageController : IDisposable
         _window.Failed += () => _ui.BeginInvoke(() => { Set(false); Unavailable?.Invoke(); });
         System.Windows.Forms.Integration.ElementHost.EnableModelessKeyboardInterop(_window);
         _window.Show();
+        AudioTimer();
         _thumbs = new TaskbarButtons(_window, _playback, _media);
         _trackKey = null;
         _tick.Start();
@@ -291,6 +293,8 @@ internal sealed partial class StageController : IDisposable
         var window = _window;
         _window = null;
         _thumbs = null;
+        _audioWanted.Clear();
+        AudioTimer();
         window?.Close();
         _config.Save(); // the window's place
     }
@@ -311,6 +315,7 @@ internal sealed partial class StageController : IDisposable
         SendPlaylists();
         SendOpenWith();
         SendPrefs();
+        SendStickers();
         if (_act is { } act) { _act = null; _window?.Send(new JsonObject { ["type"] = "act", ["act"] = act }); }
         _ = ReadLikedAsync();
         if (Environment.GetEnvironmentVariable("CUEFLOW_STAGE_SCRIPT") is { Length: > 0 } script) _ = RunScript(script);
@@ -701,6 +706,12 @@ internal sealed partial class StageController : IDisposable
                 if (_results.Concat(_wordHits.Select(w => w.Track)).FirstOrDefault(r => Key(r) == Text("key")) is { } extra) AddToQueue(extra, Text("q"));
                 break;
             case "clip": OnClipState(Text("state") ?? "", Text("id")); break;
+            case "clipPick": OnClipPick(Text("id")); break;
+            case "stickerAdd": _ = AddStickerAsync(m["cut"] is JsonValue sc && sc.TryGetValue<bool>(out var cut) && cut); break;
+            case "stickerMove": OnStickerChange(m, remove: false); break;
+            case "stickerRemove": OnStickerChange(m, remove: true); break;
+            case "audio": OnAudioWanted(Text("who"), m["on"] is JsonValue aw && aw.TryGetValue<bool>(out var wants) && wants); break;
+            case "backdrop": OnBackdrop(Text("mode")); break;
             case "exit": Set(false); break;
             case "minimize": _window?.Minimize(); break;
             case "undoAdd": UndoAdd(); break;
@@ -992,12 +1003,16 @@ internal sealed partial class StageController : IDisposable
         int request = ++_clipRequest;
         _candidates.Clear();
         _clipSong = null;
-        if (track is null || string.IsNullOrWhiteSpace(track.Title) || _wallpaper.Active is not null || !_config.Current.Stage.MusicVideo)
+        _choicesRequest++;
+        _choices = new();
+        if (track is null || string.IsNullOrWhiteSpace(track.Title) || !VideosWanted)
         {
-            HideClip(); // nothing to look for, switched off, or a saved video for this artist wins
+            HideClip(); // nothing to look for, switched off, the page's own background, or a saved video for this artist wins
+            SendChoices();
             return;
         }
         _clipSong = (track.Artist, track.Title);
+        _ = LoadChoicesAsync(track, request);
         var cached = _finder.Cached(track.Artist, track.Title);
         if (cached == "") HideClip();
         else if (cached is not null) PlayClip(cached);
@@ -1031,6 +1046,7 @@ internal sealed partial class StageController : IDisposable
         _clipId = videoId;
         _syncCountdown = 3;
         SendClip("load");
+        SendChoices();
     }
 
     private void HideClip()
@@ -1038,6 +1054,7 @@ internal sealed partial class StageController : IDisposable
         if (_clipId is null) return;
         _clipId = null;
         _window?.Send(new JsonObject { ["type"] = "clip", ["op"] = "hide" });
+        SendChoices();
     }
 
     private void SendClip(string op)
