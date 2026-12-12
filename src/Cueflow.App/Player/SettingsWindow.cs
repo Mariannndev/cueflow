@@ -248,7 +248,8 @@ internal sealed partial class SettingsWindow : Window
         root.Children.Add(StageStyle.SectionHeading(Loc.T("settings.stage")));
         root.Children.Add(StageStyle.RowsCard(
             StageStyle.ToggleRow(Loc.T("stage.musicVideo"), c.Stage.MusicVideo, v => { _config.Current.Stage.MusicVideo = v; Changed(rebuild: false); }),
-            StageStyle.ToggleRow(Loc.T("stage.lite"), c.Stage.Lite, v => { _config.Current.Stage.Lite = v; Changed(rebuild: false); })));
+            StageStyle.ToggleRow(Loc.T("stage.lite"), c.Stage.Lite, v => { _config.Current.Stage.Lite = v; Changed(rebuild: false); }),
+            StageStyle.ToggleRow(Loc.T("island.on"), c.Island.On, v => { _config.Current.Island.On = v; Changed(rebuild: false); })));
         root.Children.Add(StageStyle.SectionHeading(Loc.T("settings.sound")));
         var fade = StageStyle.SliderRow(Loc.T("sound.fadeSeconds"), 1, 12, c.Sound.FadeSeconds, v => Loc.T("sound.seconds", v.ToString("0")), v => { _config.Current.Sound.FadeSeconds = Math.Round(v); Changed(rebuild: false); }).Row;
         fade.Visibility = c.Sound.Fade ? Visibility.Visible : Visibility.Collapsed;

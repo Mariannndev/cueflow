@@ -80,8 +80,9 @@ internal sealed class LyricsService
     /// <summary>The words the music services show on their own pages (plain text).</summary>
     public Func<LyricsQuery, CancellationToken, Task<string?>>? FromServices { get; set; }
 
-    // Misses from before the services' own pages were read are called "none": those songs are looked up again.
-    private const string Miss = "none2";
+    // Misses from before the services' own pages ("none") and Genius ("none2") were read: those songs are looked up again.
+    private const string Miss = "none3";
+    private static bool OldMiss(string source) => source is "none" or "none2";
     /// <summary>Only LRCLIB was asked (in the background): not a miss, the full cascade still runs when the song plays.</summary>
     private const string Unasked = "lrclib-none";
 
@@ -134,7 +135,7 @@ internal sealed class LyricsService
         var key = q.Key;
 
         var cached = _db.GetLyrics(key);
-        if (cached is not null && cached.Source != "none" && cached.Source != Unasked && (cached.Source != Miss || DateTime.UtcNow - cached.Fetched < MissRetry))
+        if (cached is not null && !OldMiss(cached.Source) && cached.Source != Unasked && (cached.Source != Miss || DateTime.UtcNow - cached.Fetched < MissRetry))
         {
             if (cached.Source == Miss) return LyricsDoc.Empty;
             var doc = Lrc.Parse(cached.Content, cached.Source, cached.SourceId);
@@ -147,6 +148,7 @@ internal sealed class LyricsService
         foreach (var source in Sources(q))
         {
             ct.ThrowIfCancellationRequested();
+            if (plain is not null && source == _lastResort) break; // words are there already; Genius only fills a gap
             LyricsDoc? doc;
             try { doc = await source(ct); }
             catch (OperationCanceledException) { throw; }
@@ -196,7 +198,8 @@ internal sealed class LyricsService
         yield return _ => Task.FromResult(Captured(q));
         if (FromServices is { } services)
             yield return async ct => await services(q, ct) is { Length: > 0 } text ? Lrc.ParsePlain(text, "service") : null;
-        // Genius answers programs with 403 now: it is only asked from "Other lyrics", and its page opens in the browser.
+        // Genius turns programs away, so it is read through the hidden browser, last: its words are not timed.
+        if (ReadPage is not null) yield return _lastResort = ct => GeniusBestAsync(q, ct);
     }
 
     // ---------- local ----------
@@ -434,18 +437,45 @@ internal sealed class LyricsService
     private sealed record GeniusHit(string Title, string Artist, string Url);
 
     private static bool _geniusRefused;
+    private Func<CancellationToken, Task<LyricsDoc?>>? _lastResort;
 
-    private static async Task<List<GeniusHit>> GeniusSearchAsync(string query, CancellationToken ct)
+    /// <summary>
+    /// Reads a page in the app's hidden browser (url, script → the script's answer as JSON, null when nothing came).
+    /// Genius turns programs away at the door; its pages, like the owner's own browser sees them, are fine.
+    /// </summary>
+    public Func<string, string, CancellationToken, Task<string?>>? ReadPage { get; set; }
+
+    private const string ReadJsonBody = "(() => { const t = document.body && document.body.innerText.trim(); return t && t.startsWith('{') ? t : null; })()";
+    private const string ReadLyricsHtml = "(() => { const c = [...document.querySelectorAll('[data-lyrics-container]')]; return c.length ? c.map((d) => d.outerHTML).join('\\n') : null; })()";
+
+    /// <summary>The page's answer, unwrapped from the script's JSON string.</summary>
+    private async Task<string?> ReadAsync(string url, string script, CancellationToken ct)
     {
-        if (_geniusRefused) return new();
-        using var resp = await Http.GetAsync($"https://genius.com/api/search/song?per_page=8&q={Uri.EscapeDataString(query)}", ct);
-        if (!resp.IsSuccessStatusCode)
+        if (ReadPage is null) return null;
+        var json = await ReadPage(url, script, ct);
+        if (json is null) return null;
+        try { return System.Text.Json.JsonSerializer.Deserialize<string>(json); } catch { return null; }
+    }
+
+    private async Task<List<GeniusHit>> GeniusSearchAsync(string query, CancellationToken ct)
+    {
+        var address = $"https://genius.com/api/search/song?per_page=8&q={Uri.EscapeDataString(query)}";
+        string? body;
+        if (ReadPage is not null) body = await ReadAsync(address, ReadJsonBody, ct);
+        else
         {
-            Log.Warn($"Genius search: HTTP {(int)resp.StatusCode}");
-            if ((int)resp.StatusCode is 401 or 403) _geniusRefused = true; // not asked again until the next start
-            return new();
+            if (_geniusRefused) return new();
+            using var resp = await Http.GetAsync(address, ct);
+            if (!resp.IsSuccessStatusCode)
+            {
+                Log.Warn($"Genius search: HTTP {(int)resp.StatusCode}");
+                if ((int)resp.StatusCode is 401 or 403) _geniusRefused = true; // not asked again until the next start
+                return new();
+            }
+            body = await resp.Content.ReadAsStringAsync(ct);
         }
-        var root = JsonNode.Parse(await resp.Content.ReadAsStringAsync(ct));
+        if (body is null) return new();
+        var root = JsonNode.Parse(body);
         var list = new List<GeniusHit>();
         foreach (var section in root?["response"]?["sections"] as JsonArray ?? new JsonArray())
         foreach (var hit in section?["hits"] as JsonArray ?? new JsonArray())
@@ -458,11 +488,118 @@ internal sealed class LyricsService
         return list;
     }
 
-    private static async Task<LyricsDoc?> GeniusPageAsync(GeniusHit hit, CancellationToken ct)
+    private async Task<LyricsDoc?> GeniusPageAsync(GeniusHit hit, CancellationToken ct)
     {
-        var html = await Http.GetStringAsync(hit.Url, ct);
+        var html = ReadPage is not null ? await ReadAsync(hit.Url, ReadLyricsHtml, ct) : await Http.GetStringAsync(hit.Url, ct);
+        if (html is null) return null;
+        // (read from the page's own lyrics blocks)
         var text = GeniusHtml.ExtractLyrics(html);
         return string.IsNullOrWhiteSpace(text) ? null : Lrc.ParsePlain(text, "Genius", hit.Url) with { Title = hit.Title, Artist = hit.Artist };
+    }
+
+
+    /// <summary>
+    /// Genius as one more source: the hit whose artist and title are this song's (written in Cyrillic or in Latin
+    /// letters, either way), and its words, not timed (the stage spreads them over the song).
+    /// </summary>
+    internal async Task<LyricsDoc?> GeniusBestAsync(LyricsQuery q, CancellationToken ct)
+    {
+        if (ReadPage is null) return null;
+        var artist = FirstArtist(q.Artist);
+        var title = Noise.Replace(q.Title, "");
+        GeniusHit? hit = null;
+        var seen = new List<GeniusHit>();
+        // Genius finds Cyrillic poorly: the song as it is, then the artist in Latin letters, then the title alone.
+        foreach (var query in new[] { $"{artist} {title}", $"{LatinSpelling(artist)} {title}", $"{LatinSpelling(artist)} {LatinSpelling(title)}", title }.Distinct())
+        {
+            var hits = (await GeniusSearchAsync(query, ct)).Where(h => !IsTranslation(h)).ToList();
+            seen.AddRange(hits);
+            hit = hits.FirstOrDefault(h => SameWords(h.Artist, artist) && SameWords(h.Title, title))
+                  ?? hits.FirstOrDefault(h => SameWords(h.Title, title) && (SameWords(h.Artist, q.Artist) || Contains(h.Title + " " + h.Artist, artist)));
+            if (hit is not null) break;
+        }
+        // A folk song or a well-known cover: another performer's page has the same words when the long title is the same.
+        if (hit is null && Normalize(title).Split(' ').Length >= 3)
+            hit = seen.FirstOrDefault(h => Latin(Normalize(Bare(h.Title))) == Latin(Normalize(title)));
+        if (hit is null)
+        {
+            Log.Info($"Genius: no fit for '{artist} - {title}' among: " + string.Join("; ", seen.Select(h => $"{h.Artist} - {h.Title}").Distinct().Take(8)));
+            return null;
+        }
+        var doc = await GeniusPageAsync(hit, ct);
+        Log.Info($"Genius: {(doc is null ? "no words on" : "words from")} {hit.Url}");
+        return doc;
+    }
+
+    /// <summary>The same words, whether written in Cyrillic or in Latin letters, ignoring case and punctuation.</summary>
+    internal static bool SameWords(string a, string b)
+    {
+        string x = Latin(Normalize(a)), y = Latin(Normalize(b));
+        if (x.Length == 0 || y.Length == 0) return false;
+        string cx = x.Replace(" ", ""), cy = y.Replace(" ", "");
+        if (cx == cy || (Math.Min(cx.Length, cy.Length) >= 4 && (cx.Contains(cy) || cy.Contains(cx)))) return true;
+        // Spellings differ a little (Stefania / Stefaniya, Ridna / Ridnа): nearly the same letters is enough.
+        return Math.Min(cx.Length, cy.Length) >= 5 && Distance(cx, cy) <= Math.Max(1, Math.Max(cx.Length, cy.Length) / 6);
+    }
+
+    private static int Distance(string a, string b)
+    {
+        var row = Enumerable.Range(0, b.Length + 1).ToArray();
+        for (int i = 1; i <= a.Length; i++)
+        {
+            int diag = row[0];
+            row[0] = i;
+            for (int j = 1; j <= b.Length; j++)
+            {
+                int up = row[j];
+                row[j] = Math.Min(Math.Min(row[j] + 1, row[j - 1] + 1), diag + (a[i - 1] == b[j - 1] ? 0 : 1));
+                diag = up;
+            }
+        }
+        return row[b.Length];
+    }
+
+    /// <summary>Genius's own translation pages ("Genius English Translations", "… (English Translation)").</summary>
+    private static bool IsTranslation(GeniusHit h) =>
+        h.Artist.StartsWith("Genius ", StringComparison.OrdinalIgnoreCase) || h.Title.Contains("Translation", StringComparison.OrdinalIgnoreCase)
+        || h.Title.Contains("Переклад", StringComparison.OrdinalIgnoreCase) || h.Title.Contains("Перевод", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The words in Latin letters, as a search for Genius (keeps spaces and Latin text as they are).</summary>
+    private static string LatinSpelling(string s)
+    {
+        var sb = new StringBuilder(s.Length);
+        foreach (var c in s)
+        {
+            var low = char.ToLowerInvariant(c);
+            sb.Append(Translit.TryGetValue(low, out var l) ? (char.IsUpper(c) && l.Length > 0 ? char.ToUpperInvariant(l[0]) + l[1..] : l) : c.ToString());
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>A Genius title without the English one it adds in brackets: "Рідна (Dear)" → "Рідна".</summary>
+    private static string Bare(string title) => Regex.Replace(title, @"\s*\([^()]*\)\s*$", "");
+
+    private static bool Contains(string text, string part)
+    {
+        string t = Latin(Normalize(text)).Replace(" ", ""), p = Latin(Normalize(part)).Replace(" ", "");
+        return p.Length >= 3 && t.Contains(p);
+    }
+
+    // Ukrainian and Russian letters as Genius and the services usually spell them in Latin.
+    private static readonly Dictionary<char, string> Translit = new()
+    {
+        ['а'] = "a", ['б'] = "b", ['в'] = "v", ['г'] = "h", ['ґ'] = "g", ['д'] = "d", ['е'] = "e", ['є'] = "ye", ['ж'] = "zh", ['з'] = "z",
+        ['и'] = "y", ['і'] = "i", ['ї'] = "yi", ['й'] = "y", ['к'] = "k", ['л'] = "l", ['м'] = "m", ['н'] = "n", ['о'] = "o", ['п'] = "p",
+        ['р'] = "r", ['с'] = "s", ['т'] = "t", ['у'] = "u", ['ф'] = "f", ['х'] = "kh", ['ц'] = "ts", ['ч'] = "ch", ['ш'] = "sh", ['щ'] = "shch",
+        ['ь'] = "", ['ю'] = "yu", ['я'] = "ya", ['ё'] = "e", ['ы'] = "y", ['э'] = "e", ['ъ'] = "", ['\''] = "", ['’'] = "",
+    };
+
+    private static string Latin(string s)
+    {
+        var sb = new StringBuilder(s.Length);
+        foreach (var c in s) sb.Append(Translit.TryGetValue(c, out var l) ? l : c.ToString());
+        // "h" and "g" stand for the same letter in different spellings (Ukrainian г, Russian г): count them as one.
+        return sb.ToString().Replace("kh", "h").Replace("g", "h");
     }
 
     // ---------- "Other lyrics" ----------

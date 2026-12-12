@@ -62,7 +62,7 @@ internal static class Lrc
     private static readonly Regex OffsetTag = new(@"\[offset:\s*([+-]?\d+)\]", RegexOptions.Compiled | RegexOptions.IgnoreCase);
     private static readonly Regex MetaTag = new(@"^\[[a-z]+:.*\]$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
     private static readonly Regex Adlib = new(@"\(([^()]{1,60})\)", RegexOptions.Compiled);
-    private static readonly Regex SectionHeader = new(@"^\[[^\]]*(verse|chorus|bridge|intro|outro|hook|pre-chorus|refrain|приспів|куплет)[^\]]*\]$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private static readonly Regex SectionHeader = new(@"^\[[^\]]*(verse|chorus|bridge|intro|outro|hook|pre-chorus|post-chorus|refrain|interlude|instrumental|lyrics|текст|приспів|куплет|бридж|інтро|аутро|програш|припев|переход|вступ)[^\]]*\]$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     public static bool LooksSynced(string text) => TimeTag.IsMatch(text);
 

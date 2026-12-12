@@ -150,8 +150,7 @@ internal sealed class StageWindow : Window
     {
         Width = Math.Max(MinWidth, _settings.Width);
         Height = Math.Max(MinHeight, _settings.Height);
-        bool seen = _settings is { Left: { } l, Top: { } t } && l + Width > SystemParameters.VirtualScreenLeft + 80 && t >= SystemParameters.VirtualScreenTop - 8 &&
-            l < SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth - 80 && t < SystemParameters.VirtualScreenTop + SystemParameters.VirtualScreenHeight - 60;
+        bool seen = _settings is { Left: { } l, Top: { } t } && Core.ScreenPlace.Seen(l, t, Width, Height);
         if (seen)
         {
             WindowStartupLocation = WindowStartupLocation.Manual;

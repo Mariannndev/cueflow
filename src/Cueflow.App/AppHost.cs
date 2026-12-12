@@ -25,6 +25,7 @@ internal sealed class AppHost : ApplicationContext
 {
     private readonly ConfigStore _config = new();
     private readonly LoopbackAnalyzer _audio = new();
+    private Island.IslandController? _island;
     private readonly MediaHub _media;
     private readonly BridgeServer _bridge = new();
     private readonly SpotifyAuth _spotify;
@@ -159,6 +160,7 @@ internal sealed class AppHost : ApplicationContext
         {
             // The services' pages can only be read on this thread.
             FromServices = (q, cancel) => Task.Factory.StartNew(() => LyricsFromServicesAsync(q), cancel, TaskCreationOptions.None, ui).Unwrap(),
+            ReadPage = (url, script, cancel) => Task.Factory.StartNew(() => _webPlayers.ReadPageAsync(url, script, TimeSpan.FromSeconds(15)), cancel, TaskCreationOptions.None, ui).Unwrap(),
         });
         _wallpaper = new WallpaperController(_config, _media, _db);
 
@@ -200,6 +202,8 @@ internal sealed class AppHost : ApplicationContext
         webPlayers.Effects = _effects;
         _stage.UseEffects(_effects, webPlayers);
         _stage.UseAudio(_audio.GetFrame);
+        _island = new Island.IslandController(_config, _media, _playback, _lyrics, _stage, _audio.GetFrame);
+        ShutdownGuard.Register("island", _island.Dispose);
         _stage.Unavailable += () => System.Windows.MessageBox.Show(Loc.T("source.webUnavailable"), "Cueflow");
         _stage.Changed += () =>
         {

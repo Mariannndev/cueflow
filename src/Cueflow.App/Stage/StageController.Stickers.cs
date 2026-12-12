@@ -26,6 +26,8 @@ internal sealed partial class StageController
                 ["i"] = i,
                 ["url"] = $"https://{StageWindow.StickerHost}/{Uri.EscapeDataString(s.File)}",
                 ["x"] = s.X, ["y"] = s.Y, ["size"] = s.Size, ["angle"] = s.Angle,
+                ["outline"] = s.Outline, ["outlineWidth"] = s.OutlineWidth, ["shadow"] = s.Shadow,
+                ["flip"] = s.Flip, ["opacity"] = s.Opacity, ["round"] = s.Round,
             }).ToArray()),
         });
     }
@@ -89,6 +91,14 @@ internal sealed partial class StageController
             s.Y = Math.Clamp(D(m["y"], s.Y), 0, 1);
             s.Size = Math.Clamp(D(m["size"], s.Size), 40, 600);
             s.Angle = D(m["angle"], s.Angle) % 360;
+            s.OutlineWidth = Math.Clamp(D(m["outlineWidth"], s.OutlineWidth), 1, 16);
+            s.Opacity = Math.Clamp(D(m["opacity"], s.Opacity), 0.2, 1);
+            s.Round = Math.Clamp(D(m["round"], s.Round), 0, 50);
+            // Only a plain colour reaches the page's style: #rgb / #rrggbb, or the cover's colour.
+            if (m["outline"] is JsonValue o && o.TryGetValue<string>(out var color) && (color is "" or "accent" || System.Text.RegularExpressions.Regex.IsMatch(color, "^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$")))
+                s.Outline = color;
+            if (m["shadow"] is JsonValue sh && sh.TryGetValue<bool>(out var shadow)) s.Shadow = shadow;
+            if (m["flip"] is JsonValue fl && fl.TryGetValue<bool>(out var flip)) s.Flip = flip;
         }
         _config.Save();
     }

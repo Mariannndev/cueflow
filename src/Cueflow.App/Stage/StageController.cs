@@ -167,6 +167,23 @@ internal sealed partial class StageController : IDisposable
 
     public bool IsOn { get; private set; }
 
+    /// <summary>On, but nobody sees it: minimized, or under a maximized window.</summary>
+    public bool OutOfSight => IsOn && _window is not null && (_window.IsMinimized || _covered);
+
+    /// <summary>Brings the stage back in front, as it was before it was minimized.</summary>
+    public void Bring()
+    {
+        if (!IsOn) { Set(true); return; }
+        if (_window is null) return;
+        var h = new System.Windows.Interop.WindowInteropHelper(_window).Handle;
+        if (_window.IsMinimized) ShowWindow(h, 9); // SW_RESTORE: back to full screen or to its window, whichever it was
+        _window.Activate();
+        SetForegroundWindow(h);
+    }
+
+    [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr h, int cmd);
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr h);
+
     public event Action? Changed;
 
     /// <summary>The owner wants to sign in to this service.</summary>

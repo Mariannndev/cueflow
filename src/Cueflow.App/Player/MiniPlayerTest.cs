@@ -198,7 +198,7 @@ internal static class MiniPlayerTest
         encoder.Save(fs);
     }
 
-    private static BitmapSource CreateFakeCover()
+    internal static BitmapSource CreateFakeCover()
     {
         const int size = 160;
         var dv = new DrawingVisual();
@@ -230,7 +230,7 @@ internal static class MiniPlayerTest
         return rtb;
     }
 
-    private static void Pump(int milliseconds)
+    internal static void Pump(int milliseconds)
     {
         var dispatcher = Dispatcher.CurrentDispatcher;
         var sw = Stopwatch.StartNew();

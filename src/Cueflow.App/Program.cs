@@ -74,6 +74,10 @@ internal static class Program
             return Media.Queue.MixedQueue.RunSelfTest();
 
         // Offline window pictures (throw-away config, no mutex): --mini-snap <folder>, --settings-snap <folder> [lang]
+        if (args.Length >= 3 && args[0] == "--genius-test")
+            return Lyrics.GeniusTest.Run(args);
+        if (args.Length >= 2 && args[0] == "--island-snap")
+            return Island.IslandTest.Run(args[1]);
         if (args.Length >= 2 && args[0] == "--mini-snap")
             return Player.MiniPlayerTest.Run(args[1]);
         if (args.Length >= 2 && args[0] == "--settings-snap")

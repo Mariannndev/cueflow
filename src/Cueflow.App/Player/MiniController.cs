@@ -247,9 +247,7 @@ internal sealed class MiniController : IDisposable
         double w = _bar.ActualWidth, h = _bar.ActualHeight;
         var area = SystemParameters.WorkArea;
         double left = m.Left ?? area.Left + (area.Width - w) / 2, top = m.Top ?? area.Bottom - h - Margin;
-        double minX = SystemParameters.VirtualScreenLeft, minY = SystemParameters.VirtualScreenTop;
-        bool visible = left + w > minX + 80 && left < minX + SystemParameters.VirtualScreenWidth - 80 &&
-                       top >= minY - 40 && top + h < minY + SystemParameters.VirtualScreenHeight + 40;
+        bool visible = ScreenPlace.Seen(left, top, w, Math.Min(h, 32));
         _bar.Left = visible ? left : area.Left + (area.Width - w) / 2;
         _bar.Top = visible ? top : area.Bottom - h - Margin;
     }

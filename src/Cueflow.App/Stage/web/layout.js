@@ -6,18 +6,18 @@
 Object.assign(Words.uk, {
   stageLayout: 'Розташування', deckShape: 'Карусель', lyricSide: 'Текст пісні',
   decks: { row: 'Рядом (як зараз)', column: 'Стовпчиком збоку', flat: 'Лежить плоско', single: 'Одна обкладинка' },
-  sides: { center: 'По центру', left: 'Зліва', right: 'Справа' },
+  sides: { center: 'По центру', left: 'Зліва', right: 'Справа', off: 'Вимкнено' },
 });
 Object.assign(Words.en, {
   stageLayout: 'Layout', deckShape: 'Carousel', lyricSide: 'Lyrics',
   decks: { row: 'In a row (as now)', column: 'A column at the side', flat: 'Lying flat', single: 'One cover' },
-  sides: { center: 'In the middle', left: 'On the left', right: 'On the right' },
+  sides: { center: 'In the middle', left: 'On the left', right: 'On the right', off: 'Off' },
 });
 
 const Layout = (() => {
   const Y = { deck: 'row', side: 'center', ...stored('layout', null) };
   if (!Object.hasOwn(Words.uk.decks, Y.deck)) Y.deck = 'row';
-  if (!Object.hasOwn(Words.uk.sides, Y.side)) Y.side = 'center';
+  if (!Object.hasOwn(Words.uk.sides, Y.side) || Y.side === 'off') Y.side = 'center';
   const narrow = matchMedia('(max-width: 1000px)');
 
   function apply() {
@@ -45,8 +45,12 @@ const Layout = (() => {
     const sel = (key, names) => {
       const s = el('select');
       for (const [v, t] of Object.entries(names)) { const o = el('option', '', t); o.value = v; s.append(o); }
-      s.value = Y[key];
-      s.onchange = () => set(key, s.value);
+      s.value = key === 'side' && $('#lyrics').classList.contains('off') ? 'off' : Y[key];
+      s.onchange = () => {
+        // "Off" hides the lyrics the same way as the button above the player does; a side brings them back.
+        if (key === 'side') { const on = s.value !== 'off'; showLyrics(on); store('lyrics', on); if (!on) return; }
+        set(key, s.value);
+      };
       return s;
     };
     box.append(el('h3', '', W.stageLayout), f(W.deckShape, sel('deck', W.decks)), f(W.lyricSide, sel('side', W.sides)));

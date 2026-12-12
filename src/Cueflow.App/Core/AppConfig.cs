@@ -54,6 +54,9 @@ internal sealed class AppConfig
     /// <summary>The colour palette of the mascot and the whole interface (Themes ids), or "cover": colours follow the cover.</summary>
     public string Theme { get; set; } = Core.Themes.Cover;
     public MiniSettings Mini { get; set; } = new();
+
+    /// <summary>The island at the top of the screen while the stage is out of sight.</summary>
+    public IslandSettings Island { get; set; } = new();
     public WallpaperSettings Wallpaper { get; set; } = new();
     public EffectsSettings Effects { get; set; } = new();
     public StickerSettings Stickers { get; set; } = new();
@@ -72,6 +75,8 @@ internal sealed class AppConfig
         Spotify ??= new SpotifySettings();
         Lyrics ??= new LyricsSettings();
         Stage ??= new StageSettings();
+        Island ??= new IslandSettings();
+        if (Island.Place is not ("left" or "center" or "right")) Island.Place = "center";
         Wallpaper ??= new WallpaperSettings();
         Effects ??= new EffectsSettings();
         Stickers ??= new StickerSettings();
@@ -396,6 +401,15 @@ internal sealed class StickerItem
     public double Y { get; set; }
     public double Size { get; set; } = 96;
     public double Angle { get; set; }
+
+    // How it is drawn on the stage: an outline (a CSS colour, "" for none) and its width, a shadow, mirrored,
+    // see-through (0.2..1) and rounded corners (0..50 % of the side).
+    public string Outline { get; set; } = "";
+    public double OutlineWidth { get; set; } = 4;
+    public bool Shadow { get; set; } = true;
+    public bool Flip { get; set; }
+    public double Opacity { get; set; } = 1;
+    public double Round { get; set; }
 }
 
 internal sealed class LicenseSettings
@@ -420,6 +434,14 @@ internal sealed class UpdateSettings
 }
 
 /// <summary>Stage mode settings.</summary>
+internal sealed class IslandSettings
+{
+    public bool On { get; set; } = true;
+
+    /// <summary>left, center or right, under the top edge of the main screen.</summary>
+    public string Place { get; set; } = "center";
+}
+
 internal sealed class MiniSettings
 {
     /// <summary>Place on the screen; null: bottom middle.</summary>
