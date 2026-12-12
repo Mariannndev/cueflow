@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -73,7 +73,7 @@ internal sealed partial class SettingsWindow : Window
         _tabs = new (string Key, Action<StackPanel> Fill)[]
         {
             ("settings.tab.general", root => { root.Children.Add(StageStyle.PageTitle(Loc.T("settings.tab.general"))); BuildGeneral(root); BuildPerformance(root); }),
-            ("settings.tab.player", root => { root.Children.Add(StageStyle.PageTitle(Loc.T("settings.tab.player"))); BuildMini(root); }),
+            ("settings.tab.player", root => { root.Children.Add(StageStyle.PageTitle(Loc.T("settings.tab.player"))); BuildMini(root); BuildHotkeys(root); }),
             ("settings.tab.wallpaper", root => { root.Children.Add(StageStyle.PageTitle(Loc.T("settings.tab.wallpaper"))); BuildWallpaper(root); }),
             ("settings.tab.accounts", BuildAccountsTab),
             ("settings.tab.about", root => { root.Children.Add(StageStyle.PageTitle(Loc.T("settings.tab.about"))); BuildLicenseAndUpdates(root); }),
@@ -133,21 +133,31 @@ internal sealed partial class SettingsWindow : Window
         var navItems = new List<RadioButton>();
         var navStyle = StageStyle.StyleOf(this, StageStyle.NavItemKey);
 
-        void Select(int i)
+        int current = 0;
+        StackPanel Page(int i)
         {
-            i = Math.Clamp(i, 0, _tabs.Length - 1);
             if (pages[i] is null)
             {
                 var root = new StackPanel { Margin = new Thickness(28, 4, 28, 28) };
                 _tabs[i].Fill(root);
                 pages[i] = root;
             }
-            page.Content = pages[i];
+            return (StackPanel)pages[i]!;
+        }
+
+        void Select(int i)
+        {
+            i = Math.Clamp(i, 0, _tabs.Length - 1);
+            current = i;
+            page.Content = Page(i);
             page.ScrollToTop();
             if (navItems[i].IsChecked != true) navItems[i].IsChecked = true;
             _config.Current.SettingsTab = i;
         }
         _selectTab = Select;
+
+        SearchBox(Page, Select, results => { page.Content = results ?? Page(current); page.ScrollToTop(); });
+        rail.Children.Insert(rail.Children.IndexOf(brand) + 1, _searchHolder!);
 
         for (int i = 0; i < _tabs.Length; i++)
         {
@@ -246,7 +256,6 @@ internal sealed partial class SettingsWindow : Window
             StageStyle.ToggleRow(Loc.T("sound.level"), c.Sound.Level, v => { _config.Current.Sound.Level = v; Changed(rebuild: false); }),
             StageStyle.ToggleRow(Loc.T("sound.fade"), c.Sound.Fade, v => { _config.Current.Sound.Fade = v; fade.Visibility = v ? Visibility.Visible : Visibility.Collapsed; Changed(rebuild: false); }),
             fade,
-            StageStyle.ToggleRow(Loc.T("general.hotkeys"), c.GlobalHotkeys, v => { _config.Current.GlobalHotkeys = v; Changed(rebuild: false); }),
             StageStyle.ToggleRow(Loc.T("general.lockScreen"), c.LockScreenPlayer, v => { _config.Current.LockScreenPlayer = v; Changed(rebuild: false); }),
             StageStyle.ToggleRow(Loc.T("general.lockScreenArt"), c.LockScreenArt, v => { _config.Current.LockScreenArt = v; Changed(rebuild: false); })));
     }

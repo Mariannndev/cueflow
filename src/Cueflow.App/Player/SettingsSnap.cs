@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
@@ -52,6 +52,20 @@ internal static class SettingsSnap
                 Pump(win.Dispatcher, waitMs: 60);
                 RenderToPng(win, Path.Combine(outDir, $"tab-{i}-{slug}-bottom.png"));
                 sv.ScrollToTop();
+            }
+        }
+
+        // The search: its hits, then the page a hit opens.
+        if (win.SearchField is { } search)
+        {
+            search.Text = Environment.GetEnvironmentVariable("CUEFLOW_SETTINGS_SEARCH") ?? "клав";
+            Pump(win.Dispatcher, waitMs: 120);
+            RenderToPng(win, Path.Combine(outDir, "search.png"));
+            if (FindVisual<Button>(win.PageScroller!, b => b.Content is StackPanel) is { } hit)
+            {
+                hit.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                Pump(win.Dispatcher, waitMs: 400);
+                RenderToPng(win, Path.Combine(outDir, "search-opened.png"));
             }
         }
 
@@ -140,6 +154,18 @@ internal static class SettingsSnap
             var c = VisualTreeHelper.GetChild(root, i);
             if (c is T hit) return hit;
             if (FindVisual<T>(c) is { } nested) return nested;
+        }
+        return null;
+    }
+
+    private static T? FindVisual<T>(DependencyObject root, Func<T, bool> match) where T : DependencyObject
+    {
+        int n = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < n; i++)
+        {
+            var c = VisualTreeHelper.GetChild(root, i);
+            if (c is T hit && match(hit)) return hit;
+            if (FindVisual(c, match) is { } nested) return nested;
         }
         return null;
     }

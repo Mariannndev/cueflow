@@ -45,6 +45,8 @@ internal sealed class AppConfig
 
     /// <summary>Keys that work everywhere in Windows (like, next, lyrics, stage).</summary>
     public bool GlobalHotkeys { get; set; } = true;
+    /// <summary>The owner's own combinations by action name ("" = none); an action not listed keeps its default.</summary>
+    public Dictionary<string, string> HotkeyMap { get; set; } = new();
     /// <summary>Show what Cueflow plays, with its buttons, on the lock screen and in Windows' media controls.</summary>
     public bool LockScreenPlayer { get; set; } = true;
     /// <summary>The lock screen's picture is the cover of what plays, in Cueflow's style.</summary>
@@ -73,6 +75,7 @@ internal sealed class AppConfig
         Wallpaper ??= new WallpaperSettings();
         Effects ??= new EffectsSettings();
         Stickers ??= new StickerSettings();
+        HotkeyMap ??= new Dictionary<string, string>();
         License ??= new LicenseSettings();
         Update ??= new UpdateSettings();
         Glass ??= new Cueflow.Liquid.GlassSettings();

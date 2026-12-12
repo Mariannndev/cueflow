@@ -188,7 +188,7 @@ internal sealed class AppHost : ApplicationContext
         _wordsTimer.Tick += (_, _) => _ = PrefetchWordsAsync();
         _wordsTimer.Start();
         _hotkeys.Pressed += OnHotkey;
-        _hotkeys.Enable(_config.Current.GlobalHotkeys);
+        _hotkeys.Apply(_config.Current.GlobalHotkeys, _config.Current.HotkeyMap);
         _lockScreen = new LockScreenPlayer(_media, _playback);
         _lockScreen.Enable(_config.Current.LockScreenPlayer);
         _lockArt = new LockScreenArt(_media);
@@ -441,6 +441,8 @@ internal sealed class AppHost : ApplicationContext
             case Hotkeys.Do.PlayPause: _playback.PlayPause(); break;
             case Hotkeys.Do.Stage: _stage?.Toggle(); break;
             case Hotkeys.Do.Karaoke: _stage?.Karaoke(); break;
+            case Hotkeys.Do.VolumeUp: _playback.SetVolume((_playback.Volume ?? 0.6) + 0.05); break;
+            case Hotkeys.Do.VolumeDown: _playback.SetVolume((_playback.Volume ?? 0.6) - 0.05); break;
             case Hotkeys.Do.Lyrics:
                 if (_stage?.IsOn == true) _stage.ToggleLyrics();
                 else { _config.Current.LyricsEnabled = !_config.Current.LyricsEnabled; _config.Save(); _config.RaiseChanged(); }
@@ -462,7 +464,7 @@ internal sealed class AppHost : ApplicationContext
     {
         var c = _config.Current;
         ApplySound();
-        _hotkeys.Enable(_config.Current.GlobalHotkeys);
+        _hotkeys.Apply(_config.Current.GlobalHotkeys, _config.Current.HotkeyMap);
         _lockScreen?.Enable(_config.Current.LockScreenPlayer);
         _lockArt?.Enable(_config.Current.LockScreenArt);
         Themes.Set(c.Theme);
