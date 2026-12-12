@@ -56,10 +56,43 @@ internal sealed class WebPlayerProvider : IMediaProvider
         get
         {
             if (_active is null) return TimeSpan.Zero;
-            double p = _active.Position + (_active.Playing ? (DateTimeOffset.Now - _active.Stamp).TotalSeconds : 0);
+            double p = _active.Position + (_active.Playing ? (DateTimeOffset.Now - _active.Stamp).TotalSeconds * _active.Rate : 0);
             if (_active.Duration > 0) p = Math.Min(p, _active.Duration);
             return TimeSpan.FromSeconds(p);
         }
+    }
+
+    private Audio.Dsp.EffectsEngine? _effects;
+
+    /// <summary>Sound effects applied inside the web players.</summary>
+    public Audio.Dsp.EffectsEngine? Effects
+    {
+        set
+        {
+            _effects = value;
+            if (value is null) return;
+            Shaper.Colored = () => value.Current.Enabled;
+            value.Changed += (_, _) => { foreach (var s in _host.Sessions) SendEffects(s); };
+        }
+    }
+
+    public double Rate => _active?.Rate ?? 1;
+    public bool FxLimited => _active?.FxLimited ?? false;
+
+    private void SendEffects(WebPlayerSession s)
+    {
+        if (_effects?.Current is not { } e) return;
+        s.Send("fx", new
+        {
+            speed = e.Enabled ? e.Speed : 1f,
+            eq = e.Enabled ? e.Eq : new float[10],
+            reverb = e.Enabled ? e.Reverb : 0f,
+            room = e.Room,
+            eightD = e.Enabled && e.EightD,
+            eightDRate = e.EightDRate,
+            echo = e.Enabled ? e.Echo : 0f,
+            echoMs = e.EchoMs,
+        });
     }
 
     /// <summary>Volume of the web players (0..1); new pages start with it.</summary>
@@ -102,6 +135,11 @@ internal sealed class WebPlayerProvider : IMediaProvider
             case "page":
                 _pageAt[s.Service.Id] = DateTimeOffset.Now;
                 s.Send("volume", Shaper.VolumeFor(s));
+                if (_effects?.Current.Enabled == true) SendEffects(s);
+                break;
+            case "fx":
+                Log.Info($"Web player {s.Service.Name}: protected sound after effects took it, reloading the page");
+                s.Web.Reload();
                 break;
             case "takeover":
                 Log.Info($"Web player {s.Service.Name}: bringing the sound here from the account's other device: {Str(m, "done")}");
@@ -130,6 +168,8 @@ internal sealed class WebPlayerProvider : IMediaProvider
                 if (s.Title.Length > 0 && s.Title == lastTitle && lastPos > 1.5 && s.Position < 1 && DateTimeOffset.Now - s.SeekedAt > TimeSpan.FromSeconds(2))
                     Log.Info($"Web player {s.Service.Name}: '{s.Title}' went back from {lastPos:0.0} s to {s.Position:0.0} s (sound here: {s.Web.IsDocumentPlayingAudio}, page {s.Url})");
                 s.Duration = Num(m, "duration");
+                s.Rate = Num(m, "rate") is var r && r > 0 ? r : 1;
+                s.FxLimited = m["fxLimited"] is JsonValue fv && fv.TryGetValue<bool>(out var limited) && limited;
                 s.Volume = m["volume"] is JsonValue vv && vv.TryGetValue<double>(out var vol) ? vol : -1;
                 s.Stamp = DateTimeOffset.Now;
                 s.Playing = m["playing"] is JsonValue pv && pv.TryGetValue<bool>(out var playing) && playing;

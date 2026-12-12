@@ -197,6 +197,8 @@ internal sealed class AppHost : ApplicationContext
         _stage.SignInRequested += SignIn;
         _stage.SettingsRequested += ShowSettings;
         _stage.AccountsRequested += ShowAccounts;
+        webPlayers.Effects = _effects;
+        _stage.UseEffects(_effects, webPlayers);
         _stage.Unavailable += () => System.Windows.MessageBox.Show(Loc.T("source.webUnavailable"), "Cueflow");
         _stage.Changed += () =>
         {

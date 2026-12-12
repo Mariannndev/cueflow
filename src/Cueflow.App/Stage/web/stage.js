@@ -21,7 +21,7 @@ const Words = {
     playsOf: (n) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'прослуховування' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'прослуховування' : 'прослуховувань'}`,
     minutesOf: (n) => `${n} хв`, hoursOf: (n) => `${String(n).replace('.', ',')} год`, karaokeHint: 'Esc або клік — назад', popular: 'Популярні', albums: 'Альбоми', follow: 'Підписатися', following: 'Ви підписані', allTracks: 'Усі треки', recommend: (n) => `Рекомендації на ${n}`, toCueflow: 'Назад до Cueflow', addMine: 'Додати в мою чергу', siteHint: 'Відкрийте трек, альбом або плейлист і додайте його у свою чергу',
     clock: 'Годинник', clockOn: 'Показувати', font: 'Шрифт', size: 'Розмір', color: 'Колір', place: 'Місце', h12: '12 годин', sec: 'Секунди', date: 'Дата', style: 'Поява', nextLine: 'Наступний рядок', colorWhite: 'Білий', colorCover: 'Як обкладинка', colorOwn: 'Свій колір', ownText: 'Вставити свій текст', textHint: 'Вставте текст пісні. Можна з часом: [00:12.50] рядок. Порожньо: шукати знову.', noTrack: 'Спочатку увімкніть трек',
-    clockPlaces: { tc: 'Вгорі посередині', tl: 'Вгорі ліворуч', tr: 'Вгорі праворуч', bl: 'Внизу ліворуч', br: 'Внизу праворуч' }, lyricPlaces: { below: 'Під плеєром', above: 'Над обкладинками', bottom: 'Внизу екрана' }, styles: { fade: 'Плавно', slide: 'Знизу вгору', words: 'По слову', type: 'Друкарська машинка', karaoke: 'Караоке' }, history: 'нещодавні', added: 'Додано в чергу', sources: 'Музичні платформи', open: 'Відкрити' , otherSignin: 'Увійти в іншу площадку' },
+    clockPlaces: { tc: 'Вгорі посередині', tl: 'Вгорі ліворуч', tr: 'Вгорі праворуч', bl: 'Внизу ліворуч', br: 'Внизу праворуч' }, lyricPlaces: { below: 'Під плеєром', above: 'Над обкладинками', bottom: 'Внизу екрана' }, styles: { fade: 'Плавно', slide: 'Знизу вгору', words: 'По слову', type: 'Друкарська машинка', karaoke: 'Караоке' }, history: 'нещодавні', added: 'Додано в чергу', sources: 'Музичні платформи', open: 'Відкрити' , otherSignin: 'Увійти в іншу площадку', fx: 'Звукові ефекти', fxNames: { off: 'Вимк.', nightcore: 'Nightcore', slowed: 'Slowed + Reverb', '8d': '8D', bass: 'Бас', echo: 'Відлуння' }, fxEq: 'Еквалайзер', fxReverb: 'Реверберація', fxSpeed: 'Швидкість', fxEcho: 'Відлуння', fx8d: '8D-звук', fxLimited: 'Ця площадка віддає захищений звук: тут діє лише швидкість (Nightcore, Slowed без реверберації).' },
   en: { queue: 'Queue', search: 'Search', lyrics: 'Lyrics', exit: 'To the mini player', settings: 'Settings', library: 'Library', like: 'Like', unlike: 'Remove from liked', liked: 'Liked', playlists: 'Playlists', artists: 'Artists', back: 'Back', loading: 'Loading…', signin: 'Sign in', signedOut: 'Sign in to see your playlists, liked tracks and artists here.', playall: 'Play all', libempty: 'Nothing here yet', now: 'playing now', prev: 'Previous track', next: 'Next track', play: 'Play', pause: 'Pause',
     mute: 'Mute', unmute: 'Unmute', volume: 'Volume', seek: 'Seek', close: 'Close', add: 'Add to queue', playNext: 'Play next', addEnd: 'Add to the end of the queue', undo: 'Undo', byHand: 'Added by you', move: 'Move: drag, or Alt + arrows',
     covers: 'Covers. Arrows and the wheel browse, Enter or the button plays', demo: 'Demo mode, no sound', placeholder: 'Track or artist', searching: 'Searching…', nothing: 'Nothing found',
@@ -31,7 +31,7 @@ const Words = {
     periods: { day: 'Today', week: 'Week', month: 'Month', year: 'Year', all: 'All time' }, topArtists: 'Top artists', topTracks: 'Top tracks',
     playsOf: (n) => `${n} play${n === 1 ? '' : 's'}`, minutesOf: (n) => `${n} min`, hoursOf: (n) => `${n} h`, karaokeHint: 'Esc or a click: back', popular: 'Popular', albums: 'Albums', follow: 'Follow', following: 'Following', allTracks: 'All tracks', recommend: (n) => `Suggestions on ${n}`, toCueflow: 'Back to Cueflow', addMine: 'Add to my queue', siteHint: 'Open a track, an album or a playlist and add it to your queue',
     clock: 'Clock', clockOn: 'Show', font: 'Font', size: 'Size', color: 'Colour', place: 'Place', h12: '12 hours', sec: 'Seconds', date: 'Date', style: 'Appears', nextLine: 'Next line', colorWhite: 'White', colorCover: 'Like the cover', colorOwn: 'Own colour', ownText: 'Paste your own text', textHint: 'Paste the words. Times are fine too: [00:12.50] line. Empty: look them up again.', noTrack: 'Start a track first',
-    clockPlaces: { tc: 'Top middle', tl: 'Top left', tr: 'Top right', bl: 'Bottom left', br: 'Bottom right' }, lyricPlaces: { below: 'Under the player', above: 'Above the covers', bottom: 'Bottom of the screen' }, styles: { fade: 'Smoothly', slide: 'From below', words: 'Word by word', type: 'Typewriter', karaoke: 'Karaoke' }, history: 'recent', added: 'Added to the queue', sources: 'Music platforms', open: 'Open', otherSignin: 'Sign in to another platform' },
+    clockPlaces: { tc: 'Top middle', tl: 'Top left', tr: 'Top right', bl: 'Bottom left', br: 'Bottom right' }, lyricPlaces: { below: 'Under the player', above: 'Above the covers', bottom: 'Bottom of the screen' }, styles: { fade: 'Smoothly', slide: 'From below', words: 'Word by word', type: 'Typewriter', karaoke: 'Karaoke' }, history: 'recent', added: 'Added to the queue', sources: 'Music platforms', open: 'Open', otherSignin: 'Sign in to another platform', fx: 'Sound effects', fxNames: { off: 'Off', nightcore: 'Nightcore', slowed: 'Slowed + Reverb', '8d': '8D', bass: 'Bass', echo: 'Echo' }, fxEq: 'Equalizer', fxReverb: 'Reverb', fxSpeed: 'Speed', fxEcho: 'Echo', fx8d: '8D audio', fxLimited: 'This service plays protected sound: only speed works here (Nightcore, Slowed without reverb).' },
 };
 let W = Words.uk;
 
@@ -94,7 +94,7 @@ const stored = (k, d) => { try { return JSON.parse(localStorage['stage.' + k] ??
 // still describe what was before. Each wish ends when a report agrees with it, or after its time.
 const Want = { playing: null, playingAt: -1e9, seek: null, seekAt: -1e9, track: null, trackAt: -1e9, from: null };
 // While a track asked for opens, its time stays at zero: running ahead would only jump back when it really starts.
-const position = () => Math.min(S.dur || 1e9, S.pos + (S.playing && !Want.track ? (performance.now() - S.at) / 1000 : 0));
+const position = () => Math.min(S.dur || 1e9, S.pos + (S.playing && !Want.track ? (performance.now() - S.at) / 1000 * (S.rate || 1) : 0));
 const same = (a, b) => !!a && !!b && a.title === b.title && a.artist === b.artist;
 const currentItem = () => S.items[S.current];
 
@@ -405,7 +405,8 @@ const act = {
   exit() { post({ cmd: 'exit' }); },
   settings() { post({ cmd: 'settings' }); },
   library() { Library.toggle(); },
-  look() { Look.toggle(); },
+  look() { Fx.close(); Look.toggle(); },
+  fx() { Fx.toggle(); },
   mode() { post({ cmd: 'mode', to: document.documentElement.classList.contains('window') ? 'full' : 'window' }); },
   minimize() { post({ cmd: 'minimize' }); },
   shuffle(on = !S.shuffle) { S.shuffle = on; modeTouched = performance.now(); renderPlayer(); post({ cmd: 'shuffle', on }); },
@@ -438,6 +439,7 @@ document.addEventListener('click', (e) => {
   if (b) act[b.dataset.act]();
   else if (!$('#search').hidden && !e.target.closest('#search, #queue, #library, #artist')) closeSearch();
   if (!$('#look').hidden && !e.target.closest('#look, [data-act=look]') && e.target.isConnected) Look.toggle(false);
+  if (Fx.open && !e.target.closest('#fx, [data-act=fx]') && e.target.isConnected) Fx.close();
 });
 $('#shade').onclick = () => { if ($('#library').classList.contains('open')) Library.toggle(false); else toggleQueue(false); };
 
@@ -448,6 +450,7 @@ document.addEventListener('keydown', (e) => {
     else if (Own.open) Own.close();
     else if (History.shown) History.close();
     else if (Look.open) Look.close();
+    else if (Fx.open) Fx.close();
     else if (!$('#platforms').hidden) showPlatforms(false, true);
     else if (Artist.shown) Artist.close();
     else if (!$('#search').hidden) closeSearch();
@@ -706,12 +709,14 @@ function applyState(s) {
     else s.playing = Want.playing, s.pos = position();
   }
   if (Want.seek !== null) {
-    const expected = Want.seek + (S.playing ? (now - Want.seekAt) / 1000 : 0);
+    const expected = Want.seek + (S.playing ? (now - Want.seekAt) / 1000 * (S.rate || 1) : 0);
     if (Math.abs(s.pos - expected) <= 1.5 || now - Want.seekAt > 4000) Want.seek = null;
     else s.pos = expected;
   }
   Object.assign(S, { playing: s.playing, pos: s.pos, at: now, dur: s.dur, track: s.track });
   S.service = s.service ?? null;
+  S.rate = s.rate || 1;
+  Fx.state(!!s.fx, !!s.fxLimited);
   if (s.repeat && performance.now() - modeTouched > 1500) { S.repeat = s.repeat; S.shuffle = !!s.shuffle; }
   if (s.platforms) S.platforms = s.platforms;
   renderPlatforms();
@@ -753,6 +758,8 @@ function words(lang) {
   label($('[data-act=minimize]'), W.minimize);
   Own.words();
   Look.words();
+  label($('[data-act=fx]'), W.fx);
+  if (Fx.open) Fx.toggle(true);
   $('#queue').setAttribute('aria-label', W.queue);
   $('#demo').textContent = W.demo;
   $('#carousel').setAttribute('aria-label', W.covers);
@@ -820,6 +827,7 @@ function receive(m) {
       break;
     case 'state': stopDemo(); applyState(m); if (typeof bootDone === 'function') bootDone(); break;
     case 'queue': stopDemo(); applyQueue(m); break;
+    case 'fx': Fx.set(m); break;
     case 'tab': S.tabs[m.id] = m; if (S.tab === m.id && !S.demo && !Drag.on) renderQueue(); break;
     case 'lyrics':
       if (S.demo) break;

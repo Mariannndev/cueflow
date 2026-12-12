@@ -93,6 +93,60 @@ internal sealed partial class StageController : IDisposable
         _config.Changed += OnConfigChanged;
     }
 
+    private Audio.Dsp.EffectsEngine? _effects;
+    private WebPlayerProvider? _players;
+
+    /// <summary>The sound effects and the web players they act on.</summary>
+    public void UseEffects(Audio.Dsp.EffectsEngine effects, WebPlayerProvider players)
+    {
+        _effects = effects;
+        _players = players;
+        effects.Changed += (_, _) => PushEffects();
+    }
+
+    private void PushEffects()
+    {
+        if (_effects?.Current is not { } e) return;
+        _window?.Send(new JsonObject
+        {
+            ["type"] = "fx",
+            ["on"] = e.Enabled,
+            ["preset"] = e.Preset,
+            ["eq"] = new JsonArray(e.Eq.Select(g => (JsonNode)g).ToArray()),
+            ["reverb"] = e.Reverb,
+            ["speed"] = e.Speed,
+            ["echo"] = e.Echo,
+            ["eightD"] = e.EightD,
+            ["limited"] = _players?.FxLimited ?? false,
+        });
+    }
+
+    /// <summary>The panel asks for the settings, picks a preset or moves one control.</summary>
+    private void OnEffectsCommand(JsonObject m)
+    {
+        if (_effects is null) return;
+        if (m["preset"] is JsonValue p && p.TryGetValue<string>(out var preset) && Audio.Dsp.EffectsEngine.Presets.Contains(preset))
+            _effects.ApplyPreset(preset);
+        else if (m["set"] is JsonObject set)
+        {
+            static float? F(JsonNode? n) => n is JsonValue v && v.TryGetValue<double>(out var d) && double.IsFinite(d) ? (float)d : null;
+            _effects.Update(s =>
+            {
+                // From "off" the controls start flat: what was left from before must not come back unasked.
+                if (!s.Enabled) Audio.Dsp.EffectsEngine.Fill(s, "off");
+                if (set["eq"] is JsonArray eq)
+                    for (int i = 0; i < s.Eq.Length && i < eq.Count; i++) s.Eq[i] = F(eq[i]) ?? s.Eq[i];
+                if (F(set["reverb"]) is { } reverb) s.Reverb = reverb;
+                if (F(set["speed"]) is { } speed) s.Speed = speed;
+                if (F(set["echo"]) is { } echo) s.Echo = echo;
+                if (set["eightD"] is JsonValue on && on.TryGetValue<bool>(out var eight)) s.EightD = eight;
+                s.Enabled = true;
+                s.Preset = "custom";
+            });
+        }
+        else PushEffects();
+    }
+
     public bool IsOn { get; private set; }
 
     public event Action? Changed;
@@ -351,6 +405,9 @@ internal sealed partial class StageController : IDisposable
             ["pos"] = _media.Position.TotalSeconds,
             ["dur"] = _media.Duration.TotalSeconds,
             ["volume"] = _playback.Volume,
+            ["rate"] = _players?.Rate ?? 1,
+            ["fx"] = _effects?.Current.Enabled ?? false,
+            ["fxLimited"] = _players?.FxLimited ?? false,
             ["liked"] = _playback.Liked,
             ["service"] = Service(),
             ["platforms"] = Platforms(),
@@ -578,6 +635,7 @@ internal sealed partial class StageController : IDisposable
             case "signin": if (Text("id") is { } service) SignInRequested?.Invoke(service); break;
             case "settings": SettingsRequested?.Invoke(); break;
             case "accounts": AccountsRequested?.Invoke(); break;
+            case "fx": OnEffectsCommand(m); break;
             case "lib": _ = ShowLibraryAsync(Text("source") ?? ""); break;
             case "libOpen": _sentList = null; _ = OpenListAsync(Text("url") ?? ""); break;
             case "libClose": _openList = null; break;

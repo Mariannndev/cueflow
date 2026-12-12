@@ -133,7 +133,13 @@ internal static class WebPlayerScript
       // "playing" is told at once: a track switch waits for exactly that.
       el.addEventListener(ev, ev === 'playing' ? () => { last = ''; send(); } : () => schedule(), { passive: true });
     }
-    el.addEventListener('encrypted', () => post({ type: 'drm', event: 'encrypted' }), { passive: true });
+    el.addEventListener('encrypted', () => {
+      el.__protected = true;
+      if (el.__node) post({ type: 'fx', event: 'protected' }); // the page can no longer read it: start it afresh
+      post({ type: 'drm', event: 'encrypted' });
+    }, { passive: true });
+    el.addEventListener('ratechange', () => rate(el), { passive: true });
+    for (const ev of ['loadedmetadata', 'playing']) el.addEventListener(ev, () => { rate(el); hook(el); }, { passive: true });
     el.addEventListener('error', () => {
       const e = el.error;
       post({ type: 'mediaError', code: e ? e.code : 0, message: e ? e.message || '' : '' });
@@ -159,6 +165,85 @@ internal static class WebPlayerScript
   };
   // Diagnostics (the stage script's "web" verb): every element the page played and which one counts as the track.
   window.__cueflowMedia = () => [...new Set([...played, ...$$('audio, video')])].map(e => [e === media ? '*' : '', e.tagName, (e.currentSrc || '').slice(0, 50), 'loop=' + e.loop, 'muted=' + e.muted, 'paused=' + e.paused, e.currentTime.toFixed(1) + '/' + (e.duration || 0).toFixed(1), 'in=' + e.isConnected].join(' '));
+
+  // ---------- sound effects ----------
+  // Speed works on any player. EQ, reverb, echo and 8D need to read the sound, which a page may only do when it is
+  // not protected (DRM) and not from another origin: otherwise the element is left exactly as it is.
+  let fx = null, ac = null, graph = null;
+  const BANDS = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+  const needsGraph = () => !!fx && (fx.eq.some(g => Math.abs(g) > 0.05) || fx.reverb > 0 || fx.echo > 0 || fx.eightD);
+  const rate = (el) => {
+    const s = fx ? fx.speed : 1;
+    if (s === 1 && !el.__rated) return;
+    try {
+      el.preservesPitch = s === 1;
+      el.defaultPlaybackRate = s;
+      if (Math.abs(el.playbackRate - s) > 0.001) el.playbackRate = s;
+      el.__rated = s !== 1;
+    } catch { }
+  };
+  const readable = (el) => {
+    if (el.mediaKeys || el.__protected || !el.currentSrc) return false;
+    try { const u = new URL(el.currentSrc, location.href); return u.protocol === 'blob:' || u.origin === location.origin || el.crossOrigin !== null; }
+    catch { return false; }
+  };
+  const impulse = (room) => {
+    const len = Math.floor(ac.sampleRate * (0.6 + room * 2.4)), b = ac.createBuffer(2, len, ac.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3) * 0.35; }
+    return b;
+  };
+  const build = () => {
+    const g = () => ac.createGain();
+    const input = g(), sum = g(), dry = g(), wet = g(), mix = g(), fb = g(), echoWet = g(), depth = g();
+    const eq = BANDS.map((f, i) => { const b = ac.createBiquadFilter(); b.type = i === 0 ? 'lowshelf' : i === 9 ? 'highshelf' : 'peaking'; b.frequency.value = f; b.Q.value = 1.4; return b; });
+    const delay = ac.createDelay(2), verb = ac.createConvolver(), pan = ac.createStereoPanner(), lfo = ac.createOscillator(), limit = ac.createDynamicsCompressor();
+    limit.threshold.value = -3; limit.knee.value = 0; limit.ratio.value = 20; limit.attack.value = 0.003; limit.release.value = 0.2;
+    let tail = input;
+    for (const b of eq) { tail.connect(b); tail = b; }
+    tail.connect(sum); tail.connect(delay); delay.connect(fb); fb.connect(delay); delay.connect(echoWet); echoWet.connect(sum);
+    sum.connect(dry); dry.connect(mix); sum.connect(verb); verb.connect(wet); wet.connect(mix);
+    mix.connect(pan); pan.connect(limit); limit.connect(ac.destination);
+    lfo.connect(depth); depth.connect(pan.pan); lfo.start();
+    return { input, eq, delay, fb, echoWet, verb, wet, dry, lfo, depth, room: -1 };
+  };
+  const tune = () => {
+    graph.eq.forEach((b, i) => { b.gain.value = fx.eq[i] || 0; });
+    graph.input.gain.value = Math.pow(10, -Math.max(0, ...fx.eq) * 0.5 / 20); // headroom for the boost
+    graph.delay.delayTime.value = fx.echoMs / 1000;
+    graph.fb.gain.value = fx.echo * 0.6;
+    graph.echoWet.gain.value = fx.echo;
+    if (fx.reverb > 0 && graph.room !== fx.room) { graph.verb.buffer = impulse(fx.room); graph.room = fx.room; }
+    graph.wet.gain.value = fx.reverb;
+    graph.dry.gain.value = 1 - fx.reverb * 0.35;
+    graph.lfo.frequency.value = fx.eightDRate;
+    graph.depth.gain.value = fx.eightD ? 0.85 : 0;
+  };
+  const route = (el) => {
+    const to = needsGraph() ? graph.input : ac.destination;
+    if (el.__to === to) return;
+    el.__node.disconnect();
+    el.__node.connect(to);
+    el.__to = to;
+  };
+  const hook = (el) => {
+    if (!needsGraph() || el.__node || el.paused || el.readyState < 3 || !isMusic(el) || !readable(el)) return;
+    if (!ac) { ac = new AudioContext({ latencyHint: 'playback' }); ac.onstatechange = () => applyFx(); }
+    if (ac.state !== 'running') { ac.resume(); return; } // never take the sound into a sleeping context
+    graph ||= build();
+    tune();
+    el.__node = ac.createMediaElementSource(el);
+    route(el);
+  };
+  const applyFx = () => {
+    if (!fx) return;
+    if (graph) tune();
+    for (const el of new Set([...played, ...$$('audio, video')])) {
+      if (!isMusic(el)) continue;
+      watch(el);
+      rate(el);
+      if (el.__node) route(el); else hook(el);
+    }
+  };
 
   // ---------- Amazon Music: synced lyrics responses ----------
   if (SITE.id === 'amazon') {
@@ -200,6 +285,8 @@ internal static class WebPlayerScript
       duration: m && isFinite(m.duration) ? m.duration : 0,
       playing: m ? !m.paused : ms?.playbackState === 'playing',
       volume: m ? m.volume : -1,
+      rate: m ? m.playbackRate : 1,
+      fxLimited: !!(m && !m.__node && !m.paused && needsGraph() && !readable(m)),
       liked,
       hasMedia: !!(m || title),
       // Spotify's Canvas: the short looping video the artist set for this track (shown in the "Now playing" panel).
@@ -261,6 +348,10 @@ internal static class WebPlayerScript
         else if (m) m.currentTime = t;
         break;
       }
+      case 'fx':
+        fx = cmd.value;
+        applyFx();
+        break;
       case 'volume': {
         // Glide to the new volume over ~150 ms: the steps of Cueflow's fades are not heard as jumps.
         const to = Math.max(0, Math.min(1, Number(cmd.value))), els = $$('audio, video').concat(media ? [media] : []);

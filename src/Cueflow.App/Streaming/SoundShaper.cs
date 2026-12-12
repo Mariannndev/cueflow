@@ -39,6 +39,9 @@ internal sealed class SoundShaper
     /// <summary>Mean square of what Windows plays since the last call (-1: unknown).</summary>
     public Func<double>? TakeEnergy { get; set; }
 
+    /// <summary>Sound effects are on: what plays now says nothing about the track's own loudness.</summary>
+    public Func<bool>? Colored { get; set; }
+
     /// <summary>Bring every track to the same loudness.</summary>
     public bool Level { get; set; } = true;
 
@@ -57,7 +60,7 @@ internal sealed class SoundShaper
     {
         double f = FadeSeconds;
         if (f <= 0 || s.Duration < f * 4) return 1;
-        double pos = s.Position + (s.Playing ? (DateTimeOffset.Now - s.Stamp).TotalSeconds : 0);
+        double pos = s.Position + (s.Playing ? (DateTimeOffset.Now - s.Stamp).TotalSeconds * s.Rate : 0);
         // In: from half volume, easing out over at least 1.5 s, so the start never sounds like a jump up.
         double t = Math.Clamp(pos / Math.Max(1.5, f * 0.6), 0, 1);
         double fadeIn = 0.5 + 0.5 * (1 - (1 - t) * (1 - t));
@@ -72,9 +75,9 @@ internal sealed class SoundShaper
         if (s is not { Playing: true } || s.Title.Length == 0) return;
         var key = KeyOf(s);
         if (key != _key) Start(s, key);
-        double pos = s.Position + (DateTimeOffset.Now - s.Stamp).TotalSeconds;
+        double pos = s.Position + (DateTimeOffset.Now - s.Stamp).TotalSeconds * s.Rate;
         double fade = Fade(s);
-        if (Level) Measure(key, pos, fade);
+        if (Level && Colored?.Invoke() != true) Measure(key, pos, fade);
         _gain += (_want - _gain) * 0.06; // changes of gain glide over a couple of seconds
         double v = Math.Clamp(_userVolume() * _gain * fade, 0, 1);
         if (Math.Abs(v - _sent) < 0.004) return;
