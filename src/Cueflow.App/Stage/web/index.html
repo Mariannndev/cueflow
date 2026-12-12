@@ -6,6 +6,9 @@
 <title>Cueflow</title><link rel="icon" href="data:,">
 <link rel="stylesheet" href="frost.css">
 <link rel="stylesheet" href="stage.css">
+<link rel="stylesheet" href="backdrop.css">
+<link rel="stylesheet" href="vinyl.css">
+<link rel="stylesheet" href="lyrics-styles.css">
 </head>
 <body>
 <!-- Start: the mascot comes out of soft colour while the app gets ready (see #boot in stage.css). -->
@@ -70,6 +73,7 @@
   <video id="canvas" muted loop playsinline></video>
   <video id="localvideo" muted loop playsinline></video>
   <div id="clip"><div id="yt"></div></div>
+  <canvas id="scene"></canvas>
   <div class="dim"></div><div class="scrim"></div><div class="grain"></div>
 </div>
 
@@ -189,6 +193,8 @@
 <script src="stage.js"></script>
 <script src="lists.js"></script>
 <script src="look.js"></script>
+<script src="backdrop.js"></script>
+<script src="vinyl.js"></script>
 <script src="fx.js"></script>
 <script src="sleep.js"></script>
 <script src="start.js"></script>

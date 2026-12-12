@@ -1,0 +1,145 @@
+/* Vinyl record appearance for the centre carousel cover when html.vinyl is active. */
+
+html.vinyl .card .cover {
+  transition: border-radius .36s var(--out), box-shadow .3s ease;
+}
+html.vinyl .card .cover > img,
+html.vinyl .card .cover > .noart {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  transition: inset .36s var(--out), width .36s var(--out), height .36s var(--out), border-radius .36s var(--out), box-shadow .3s ease;
+}
+
+/* Only the centre card becomes a vinyl disc; side covers remain normal sleeves. */
+html.vinyl .card.mid .cover {
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 50%,
+      transparent 0 22%,
+      rgba(255, 255, 255, .06) 23.4% 24.2%,
+      rgba(6, 6, 10, .82) 24.8% 28.4%,
+      transparent 29% 34.8%,
+      rgba(255, 255, 255, .05) 35.2% 35.8%,
+      transparent 36.2% 41.8%,
+      rgba(255, 255, 255, .045) 42.2% 42.8%,
+      transparent 43.2% 47.4%,
+      rgba(255, 255, 255, .07) 48% 48.8%,
+      #09090d 49.4% 50%),
+    repeating-radial-gradient(circle at 50% 50%,
+      #101016 0px,
+      #101016 1.1px,
+      #1f1f28 1.65px,
+      #0b0b10 2.45px);
+  box-shadow: 0 24px 56px rgba(0, 0, 0, .56), 0 6px 18px rgba(0, 0, 0, .38);
+}
+
+/* Keep the active-track accent ring and keyboard focus ring crisp on the round disc. */
+html.vinyl .card.mid.now .cover {
+  box-shadow: 0 0 0 2px var(--accent), 0 24px 56px rgba(0, 0, 0, .56);
+}
+html.vinyl #carousel:focus-visible .card.mid .cover {
+  box-shadow: 0 0 0 2px #fff, 0 26px 60px rgba(0, 0, 0, .56);
+}
+
+/* Subtle rotating micro-sheen on the grooves so the black vinyl visibly turns with the label. */
+html.vinyl .card.mid .cover::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  z-index: 1;
+  pointer-events: none;
+  background: conic-gradient(from 0deg at 50% 50%,
+    rgba(255, 255, 255, .055) 0deg,
+    transparent 52deg,
+    rgba(0, 0, 0, .14) 118deg,
+    rgba(255, 255, 255, .045) 182deg,
+    transparent 240deg,
+    rgba(0, 0, 0, .12) 308deg,
+    rgba(255, 255, 255, .055) 360deg);
+}
+
+/* Cover art becomes the round centre label. */
+html.vinyl .card.mid .cover > img,
+html.vinyl .card.mid .cover > .noart {
+  inset: 27%;
+  width: 46%;
+  height: 46%;
+  border-radius: 50%;
+  z-index: 2;
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .14), 0 0 0 5px #0b0b10, 0 4px 14px rgba(0, 0, 0, .55);
+}
+html.vinyl .card.mid .cover > .noart {
+  font-size: 44px;
+}
+
+/* Stationary specular light sheen across the grooves + centre spindle hole. */
+html.vinyl .card.mid .cover::after {
+  z-index: 3;
+  background:
+    radial-gradient(circle at 50% 50%,
+      #08080c 0 3.6%,
+      rgba(255, 255, 255, .36) 3.9% 4.7%,
+      rgba(0, 0, 0, .55) 5% 6.3%,
+      transparent 6.7%),
+    conic-gradient(from -34deg at 50% 50%,
+      transparent 0deg,
+      rgba(255, 255, 255, .14) 22deg,
+      rgba(255, 255, 255, .035) 44deg,
+      transparent 62deg,
+      transparent 180deg,
+      rgba(255, 255, 255, .10) 202deg,
+      rgba(255, 255, 255, .025) 224deg,
+      transparent 242deg,
+      transparent 360deg),
+    radial-gradient(circle at 28% 22%, rgba(255, 255, 255, .075), transparent 56%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18), inset 0 1px 2px rgba(255, 255, 255, .2);
+}
+
+html.vinyl .card.mid .cover .shade {
+  z-index: 4;
+  border-radius: inherit;
+}
+html.vinyl .card.mid .go {
+  z-index: 5;
+}
+
+/* Slow turntable spin (~33 rpm feel) while playing; paused in place when stopped. */
+html.vinyl .card.mid.now .cover::before,
+html.vinyl .card.mid.now .cover > img,
+html.vinyl .card.mid.now .cover > .noart {
+  animation: vinyl-spin 3.2s linear infinite;
+  animation-play-state: paused;
+}
+html.vinyl body.playing .card.mid.now .cover::before,
+html.vinyl body.playing .card.mid.now .cover > img,
+html.vinyl body.playing .card.mid.now .cover > .noart,
+html.vinyl.vinyl-coast .card.mid.now .cover::before,
+html.vinyl.vinyl-coast .card.mid.now .cover > img,
+html.vinyl.vinyl-coast .card.mid.now .cover > .noart {
+  animation-play-state: running;
+}
+
+@keyframes vinyl-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* Light mode and reduced motion keep the vinyl look without spinning or heavy morphing. */
+@media (prefers-reduced-motion: reduce) {
+  html.vinyl .card .cover,
+  html.vinyl .card .cover > img,
+  html.vinyl .card .cover > .noart { transition: none !important; }
+  html.vinyl .card.mid.now .cover::before,
+  html.vinyl .card.mid.now .cover > img,
+  html.vinyl .card.mid.now .cover > .noart { animation: none !important; }
+}
+html.lite.vinyl .card .cover,
+html.lite.vinyl .card .cover > img,
+html.lite.vinyl .card .cover > .noart { transition: none !important; }
+html.lite.vinyl .card.mid.now .cover::before,
+html.lite.vinyl .card.mid.now .cover > img,
+html.lite.vinyl .card.mid.now .cover > .noart { animation: none !important; }

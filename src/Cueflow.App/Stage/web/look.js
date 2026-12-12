@@ -56,13 +56,16 @@ const Look = (() => {
   const DEFAULT = {
     clock: { on: true, font: 'slim', size: 100, color: '', place: 'tc', h12: false, sec: false, date: false },
     lyrics: { style: 'fade', font: 'plain', size: 100, color: '', place: 'below', next: true },
+    backdrop: 'clip',
+    vinyl: false,
   };
   const validStyle = (s) => (s && Object.hasOwn(Words.uk.styles, s) ? s : DEFAULT.lyrics.style);
+  const validBackdrop = (b) => (b && Object.hasOwn(Words.uk.backdrops, b) ? b : DEFAULT.backdrop);
   const mix = (v) => {
     const lyrics = { ...DEFAULT.lyrics, ...v?.lyrics };
     lyrics.style = validStyle(lyrics.style);
     lyrics.size = clamp(+lyrics.size || DEFAULT.lyrics.size, 70, 300);
-    return { clock: { ...DEFAULT.clock, ...v?.clock }, lyrics };
+    return { clock: { ...DEFAULT.clock, ...v?.clock }, lyrics, backdrop: validBackdrop(v?.backdrop), vinyl: !!v?.vinyl };
   };
   let L = mix(stored('look', null)), saving;
   const box = $('#look');
@@ -142,12 +145,14 @@ const Look = (() => {
     if (tf[3]) y.style.setProperty('--lweight', tf[3]); else y.style.removeProperty('--lweight');
     y.style.setProperty('--ink', T.color === 'cover' ? 'var(--accent)' : T.color || '#f7f7fa');
     clock(true);
+    if (typeof Backdrop !== 'undefined') Backdrop.apply(L.backdrop);
+    if (typeof Vinyl !== 'undefined') Vinyl.apply(L.vinyl);
     roomSoon();
     lineShown = null;
     tick();
   }
   function change(part, key, value) {
-    L[part][key] = value;
+    if (part) L[part][key] = value; else L[key] = value;
     apply();
     store('look', L);
     clearTimeout(saving);
@@ -159,7 +164,7 @@ const Look = (() => {
   function select(part, key, options) {
     const s = el('select');
     for (const [v, t] of options) { const o = el('option', '', t); o.value = v; s.append(o); }
-    s.value = L[part][key];
+    s.value = part ? L[part][key] : L[key];
     s.onchange = () => change(part, key, s.value);
     return s;
   }
@@ -188,7 +193,7 @@ const Look = (() => {
   function check(part, key) {
     const c = el('input', 'switch');
     c.type = 'checkbox';
-    c.checked = L[part][key];
+    c.checked = part ? L[part][key] : L[key];
     c.onchange = () => { change(part, key, c.checked); if (key === 'on') render(); };
     return c;
   }
@@ -221,7 +226,8 @@ const Look = (() => {
     return w;
   }
   function render() {
-    const fonts = Object.keys(FONTS), K = [], T = [];
+    const fonts = Object.keys(FONTS), B = [], K = [], T = [];
+    B.push(field(W.backdropMode, select(null, 'backdrop', Object.entries(W.backdrops))), field(W.vinyl, check(null, 'vinyl')));
     K.push(field(W.clockOn, check('clock', 'on')));
     if (L.clock.on) K.push(
       field(W.font, fontSelect('clock', fonts)), field(W.size, size('clock', 40, 160)), field(W.color, color('clock')),
@@ -231,7 +237,7 @@ const Look = (() => {
       field(W.style, select('lyrics', 'style', Object.entries(W.styles))), field(W.font, fontSelect('lyrics', fonts)), field(W.size, size('lyrics', 70, 300)),
       field(W.color, color('lyrics')), field(W.place, select('lyrics', 'place', Object.entries(W.lyricPlaces))), field(W.nextLine, check('lyrics', 'next')));
     const own = pill(W.ownText, 'i-edit', openText), full = pill(W.karaoke, 'i-text', (e) => { e.stopPropagation(); toggle(false); karaoke(true); });
-    box.replaceChildren(el('h3', '', W.clock), ...K, el('h3', '', W.lyrics), ...T, own, full);
+    box.replaceChildren(el('h3', '', W.backdrop), ...B, el('h3', '', W.clock), ...K, el('h3', '', W.lyrics), ...T, own, full);
   }
   function toggle(on = box.hidden) {
     if (on) render();
@@ -264,6 +270,8 @@ const Look = (() => {
     set(v) { if (v) { L = mix(v); apply(); } },
     get clock() { return L.clock; },
     get lyrics() { return L.lyrics; },
+    get backdrop() { return L.backdrop; },
+    get vinyl() { return L.vinyl; },
     words() {
       box.setAttribute('aria-label', W.look);
       $('#words textarea').placeholder = W.textHint;
@@ -312,39 +320,57 @@ function lyricsTick(p) {
   prev.className = 'prev';
   a.className = 'now';
   b.className = 'next';
-  if (!now || style === 'fade' || style === 'slide' || style === 'focus' || style === 'glow' || style === 'stack') {
+  if (!now || style === 'fade' || style === 'slide' || style === 'focus' || style === 'glow' || style === 'stack' || style === 'unfold' || style === 'flip' || style === 'zoom') {
     a.replaceChildren(now || aside, ...backing(now ? aside : ''));
-  } else if (style === 'wave') {
-    // Letters ripple inside whole-word boxes so long lines still wrap cleanly at spaces.
+  } else if (style === 'shine') {
+    const gap = (L[i + 1]?.[0] ?? L[i][0] + 5000) - L[i][0], gone = ms - L[i][0];
+    const s = el('span', 'w', now);
+    s.style.animationDuration = `${clamp(gap * 0.92, 700, 9000).toFixed(0)}ms`;
+    s.style.animationDelay = `${(-gone).toFixed(0)}ms`;
+    a.replaceChildren(s, ...backing(aside, Math.min(gap * 0.72, 1600) - gone));
+  } else if (style === 'wave' || style === 'drop' || style === 'flap') {
+    // Letters animate inside whole-word boxes so long lines still wrap cleanly at spaces.
     const tokens = now.split(/(\s+)/);
     let total = 0;
     for (const tok of tokens) if (!/^\s+$/.test(tok)) total += [...tok].length;
-    const step = Math.min(44, Math.max(16, 920 / (total || 1)));
+    const timed = style !== 'wave';
+    const gap = timed ? (L[i + 1]?.[0] ?? L[i][0] + 5000) - L[i][0] : 0, gone = timed ? ms - L[i][0] : 0;
+    const len = timed ? Math.min(gap * 0.65, Math.max(420, total * 42)) : 0;
+    const step = timed ? len / (total || 1) : Math.min(44, Math.max(16, 920 / (total || 1)));
     let idx = 0;
     a.replaceChildren(...tokens.filter(Boolean).map((tok) => {
       if (/^\s+$/.test(tok)) return document.createTextNode(tok);
       const wb = el('span', 'wb');
       wb.append(...[...tok].map((ch) => {
         const s = el('span', 'w', ch);
-        s.style.animationDelay = `${(idx++ * step).toFixed(0)}ms`;
+        s.style.animationDelay = `${(idx++ * step - gone).toFixed(0)}ms`;
         return s;
       }));
       return wb;
-    }), ...backing(aside));
+    }), ...backing(aside, timed ? len - gone : 0));
   } else {
     // Words (or letters) share the line's time by their length; what has been sung already stands there at once.
-    const letters = style === 'type', parts = letters ? [...now] : now.split(/(?<=\s)/), total = [...now].length || 1;
+    const letters = style === 'type' || style === 'caret', parts = letters ? [...now] : now.split(/(?<=\s)/), total = [...now].length || 1;
     const gap = (L[i + 1]?.[0] ?? L[i][0] + 5000) - L[i][0], gone = ms - L[i][0];
     const len = letters ? Math.min(gap * 0.7, total * 55) : clamp(gap * 0.88, 300, Math.max(900, total * 150));
+    const step = Math.ceil(len / total + 10);
     let at = 0;
-    a.replaceChildren(...parts.map((w) => {
-      const s = el('span', 'w', w), n = [...w].length;
-      s.style.animationDelay = `${(at / total * len - gone).toFixed(0)}ms`;
-      if (style === 'karaoke') s.style.animationDuration = `${Math.max(60, n / total * len).toFixed(0)}ms`;
+    const nodes = parts.map((w) => {
+      const s = el('span', 'w', w), n = [...w].length, delay = `${(at / total * len - gone).toFixed(0)}ms`;
+      s.style.animationDelay = delay;
+      if (style === 'caret') { s.style.setProperty('--at', delay); s.style.setProperty('--step', `${step}ms`); }
+      else if (style === 'karaoke') s.style.animationDuration = `${Math.max(60, n / total * len).toFixed(0)}ms`;
       else if (style === 'lift') s.style.animationDuration = `${clamp(n / total * len * 1.4, 380, 950).toFixed(0)}ms`;
       at += n;
       return s;
-    }), ...backing(aside, len - gone));
+    });
+    if (style === 'caret') {
+      const caret = el('span', 'caret');
+      caret.setAttribute('aria-hidden', 'true');
+      caret.style.animationDelay = `${(len - gone).toFixed(0)}ms`;
+      nodes.push(caret);
+    }
+    a.replaceChildren(...nodes, ...backing(aside, len - gone));
   }
   Look.fit();
   void a.offsetWidth; // starts the line's animation anew
