@@ -325,8 +325,8 @@ internal sealed class EffectsSettings
     public float Echo { get; set; }
     public float EchoMs { get; set; } = 320;
 
-    // The web players only: muffled (low-pass), thin radio sound (high-pass), warmth (soft drive),
-    // stereo width (1 = as is), the centred voice taken out, and speed that keeps the pitch.
+    // Muffled (low-pass), thin radio sound (high-pass), warmth (soft drive), stereo width (1 = as is),
+    // the centred voice taken out, and speed that keeps the pitch.
     public float Muffle { get; set; }
     public float Thin { get; set; }
     public float Warmth { get; set; }

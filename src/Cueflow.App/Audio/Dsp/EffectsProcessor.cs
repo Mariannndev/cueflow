@@ -5,7 +5,8 @@ namespace Cueflow.Audio.Dsp;
 
 /// <summary>
 /// The effects chain for one stereo stream at one sample rate:
-/// 10-band EQ → pitch shift → 8D rotation → echo → reverb → soft limiter.
+/// stereo width / voice out → thin (high-pass) → muffle (low-pass) → warm drive → 10-band EQ → pitch shift → 8D rotation
+/// → echo → reverb → soft limiter. The same order as the web players, so a preset sounds alike on both.
 /// Parameters come from <see cref="EffectsEngine"/>; the processor picks up a new snapshot between blocks,
 /// so the audio thread never takes a lock. Speed (vinyl-style) is applied by <see cref="VarispeedSampleProvider"/>.
 /// </summary>
@@ -20,6 +21,9 @@ internal sealed class EffectsProcessor
 
     private readonly BiQuadFilter?[,] _eq = new BiQuadFilter?[10, 2];
     private bool _eqActive;
+
+    private BiQuadFilter? _midBass, _thinL, _thinR, _muffleL, _muffleR;
+    private float _drive, _driveNorm;
 
     private SmbPitchShifter? _pitchL, _pitchR;
     private float[] _monoL = Array.Empty<float>(), _monoR = Array.Empty<float>();
@@ -57,7 +61,31 @@ internal sealed class EffectsProcessor
         int frames = count / 2;
         if (frames == 0) return;
 
-        // 1. EQ.
+        // 1. Mid and side: the side scaled for width; for karaoke the middle (where the voice sits) goes, its bass stays.
+        if (Math.Abs(s.Width - 1) > 0.01f || s.Karaoke)
+        {
+            float sideGain = s.Karaoke ? Math.Max(1, s.Width) * 1.4f : s.Width;
+            for (int i = offset, end = offset + frames * 2; i < end; i += 2)
+            {
+                float mid = (buffer[i] + buffer[i + 1]) * 0.5f, side = (buffer[i] - buffer[i + 1]) * 0.5f * sideGain;
+                if (s.Karaoke) mid = _midBass!.Transform(mid);
+                buffer[i] = mid + side;
+                buffer[i + 1] = mid - side;
+            }
+        }
+
+        // 2. Thin radio sound (high-pass), muffled (low-pass), warm soft drive.
+        if (_thinL is not null || _muffleL is not null || _drive > 0)
+            for (int i = offset, end = offset + frames * 2; i < end; i += 2)
+            {
+                float l = buffer[i], r = buffer[i + 1];
+                if (_thinL is not null) { l = _thinL.Transform(l); r = _thinR!.Transform(r); }
+                if (_muffleL is not null) { l = _muffleL.Transform(l); r = _muffleR!.Transform(r); }
+                if (_drive > 0) { l = MathF.Tanh(_drive * l) * _driveNorm; r = MathF.Tanh(_drive * r) * _driveNorm; }
+                buffer[i] = l; buffer[i + 1] = r;
+            }
+
+        // 3. EQ.
         if (_eqActive)
             for (int i = offset, end = offset + frames * 2; i < end; i += 2)
             {
@@ -72,8 +100,9 @@ internal sealed class EffectsProcessor
                 buffer[i] = l; buffer[i + 1] = r;
             }
 
-        // 2. Pitch (tempo kept): phase vocoder per channel.
-        float semis = s.Pitch + (_live ? 12 * MathF.Log2(s.Speed) : 0);
+        // 4. Pitch (tempo kept): phase vocoder per channel. Speed that keeps the pitch takes back what the speed raised;
+        // a live stream cannot change speed, so there speed becomes pitch unless the pitch is to stay.
+        float semis = s.Pitch + (_live ? (s.KeepPitch ? 0 : 12 * MathF.Log2(s.Speed)) : (s.KeepPitch ? -12 * MathF.Log2(s.Speed) : 0));
         if (Math.Abs(semis) > 0.05f)
         {
             if (_monoL.Length < frames) { _monoL = new float[frames]; _monoR = new float[frames]; }
@@ -87,7 +116,7 @@ internal sealed class EffectsProcessor
         }
         else { _pitchL = null; _pitchR = null; }
 
-        // 3. 8D: the song circles the head. Equal-power pan + interaural delay + a darker sound from behind.
+        // 5. 8D: the song circles the head. Equal-power pan + interaural delay + a darker sound from behind.
         if (s.EightD)
         {
             double step = 2 * Math.PI * s.EightDRate / _rate;
@@ -125,7 +154,7 @@ internal sealed class EffectsProcessor
             }
         }
 
-        // 4. Echo (ping-pong feedback delay).
+        // 6. Echo (ping-pong feedback delay).
         if (s.Echo > 0.01f)
         {
             int len = Math.Max(1, (int)(s.EchoMs / 1000f * _rate));
@@ -144,11 +173,11 @@ internal sealed class EffectsProcessor
         }
         else if (_echoL.Length > 0) { _echoL = Array.Empty<float>(); _echoR = Array.Empty<float>(); }
 
-        // 5. Reverb (8D adds a little space of its own).
+        // 7. Reverb (8D adds a little space of its own).
         float wet = Math.Max(s.Reverb, s.EightD ? 0.18f : 0);
         if (wet > 0.01f) _reverb.Process(buffer, offset, frames, wet, s.Room);
 
-        // 6. Soft limiter: boosts never clip.
+        // 8. Soft limiter: boosts never clip.
         for (int i = offset, end = offset + frames * 2; i < end; i++)
         {
             float v = buffer[i];
@@ -170,6 +199,25 @@ internal sealed class EffectsProcessor
         if (_version == _engine.Version) return;
         _version = _engine.Version;
         var s = _s = _engine.Current;
+        float top = _rate * 0.45f;
+        // Filters keep their state while only their setting moves, so a slider glides without clicks.
+        _midBass ??= BiQuadFilter.LowPassFilter(_rate, 160, 0.707f);
+        if (s.Thin > 0.01f)
+        {
+            float f = Math.Min(20 * MathF.Pow(70, s.Thin), top);
+            if (_thinL is null) { _thinL = BiQuadFilter.HighPassFilter(_rate, f, 0.707f); _thinR = BiQuadFilter.HighPassFilter(_rate, f, 0.707f); }
+            else { _thinL.SetHighPassFilter(_rate, f, 0.707f); _thinR!.SetHighPassFilter(_rate, f, 0.707f); }
+        }
+        else _thinL = _thinR = null;
+        if (s.Muffle > 0.01f)
+        {
+            float f = Math.Min(18000 * MathF.Pow(0.02f, s.Muffle), top);
+            if (_muffleL is null) { _muffleL = BiQuadFilter.LowPassFilter(_rate, f, 0.707f); _muffleR = BiQuadFilter.LowPassFilter(_rate, f, 0.707f); }
+            else { _muffleL.SetLowPassFilter(_rate, f, 0.707f); _muffleR!.SetLowPassFilter(_rate, f, 0.707f); }
+        }
+        else _muffleL = _muffleR = null;
+        _drive = s.Warmth > 0.01f ? s.Warmth * 4 : 0;
+        _driveNorm = _drive > 0 ? 1 / MathF.Tanh(_drive) : 1;
         _eqActive = false;
         for (int b = 0; b < 10; b++)
         {
