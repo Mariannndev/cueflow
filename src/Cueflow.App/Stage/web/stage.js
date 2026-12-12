@@ -21,7 +21,7 @@ const Words = {
     playsOf: (n) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'прослуховування' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'прослуховування' : 'прослуховувань'}`,
     minutesOf: (n) => `${n} хв`, hoursOf: (n) => `${String(n).replace('.', ',')} год`, karaokeHint: 'Esc або клік — назад', popular: 'Популярні', albums: 'Альбоми', follow: 'Підписатися', following: 'Ви підписані', allTracks: 'Усі треки', recommend: (n) => `Рекомендації на ${n}`, toCueflow: 'Назад до Cueflow', addMine: 'Додати в мою чергу', siteHint: 'Відкрийте трек, альбом або плейлист і додайте його у свою чергу',
     clock: 'Годинник', clockOn: 'Показувати', font: 'Шрифт', size: 'Розмір', color: 'Колір', place: 'Місце', h12: '12 годин', sec: 'Секунди', date: 'Дата', style: 'Поява', nextLine: 'Наступний рядок', colorWhite: 'Білий', colorCover: 'Як обкладинка', colorOwn: 'Свій колір', ownText: 'Вставити свій текст', textHint: 'Вставте текст пісні. Можна з часом: [00:12.50] рядок. Порожньо: шукати знову.', noTrack: 'Спочатку увімкніть трек',
-    clockPlaces: { tc: 'Вгорі посередині', tl: 'Вгорі ліворуч', tr: 'Вгорі праворуч', bl: 'Внизу ліворуч', br: 'Внизу праворуч' }, lyricPlaces: { below: 'Під плеєром', above: 'Над обкладинками', bottom: 'Внизу екрана' }, styles: { fade: 'Плавно', slide: 'Знизу вгору', words: 'По слову', type: 'Друкарська машинка', karaoke: 'Караоке' }, history: 'нещодавні', added: 'Додано в чергу', sources: 'Музичні платформи', open: 'Відкрити' , otherSignin: 'Увійти в іншу площадку', sleep: 'Таймер сну', sleepOff: 'Музика грає без обмеження.', sleepEnd: 'Кінець треку', sleepAtEnd: 'Пауза після цього треку.', sleepLeft: 'Пауза через', sleepMin: 'хв', fx: 'Звукові ефекти', fxNames: { off: 'Вимк.', nightcore: 'Nightcore', slowed: 'Slowed + Reverb', '8d': '8D', bass: 'Бас', echo: 'Відлуння', underwater: 'Під водою', radio: 'Старе радіо', karaoke: 'Мінус голос' }, fxRoom: 'Розмір залу', fxEchoMs: 'Крок відлуння', fxTurn: 'Коло 8D', fxMuffle: 'Приглушення', fxThin: 'Тонкий звук', fxWarmth: 'Теплий перегруз', fxWidth: 'Ширина стерео', fxKaraoke: 'Прибрати голос', fxKeepPitch: 'Швидкість без зміни тону', fxEq: 'Еквалайзер', fxReverb: 'Реверберація', fxSpeed: 'Швидкість', fxEcho: 'Відлуння', fx8d: '8D-звук', fxLimited: 'Ця площадка віддає захищений звук: тут діє лише швидкість (Nightcore, Slowed без реверберації).' },
+    clockPlaces: { tc: 'Вгорі посередині', tl: 'Вгорі ліворуч', tr: 'Вгорі праворуч', bl: 'Внизу ліворуч', br: 'Внизу праворуч' }, lyricPlaces: { below: 'Під плеєром', above: 'Над обкладинками', bottom: 'Внизу екрана' }, styles: { fade: 'Плавно', slide: 'Знизу вгору', words: 'По слову', type: 'Друкарська машинка', karaoke: 'Караоке' }, history: 'нещодавні', added: 'Додано в чергу', sources: 'Музичні платформи', open: 'Відкрити' , otherSignin: 'Увійти в іншу площадку', sleep: 'Таймер сну', sleepOff: 'Музика грає без обмеження.', sleepEnd: 'Кінець треку', sleepAtEnd: 'Пауза після цього треку.', sleepLeft: 'Пауза через', sleepMin: 'хв', fx: 'Звукові ефекти', fxNames: { off: 'Вимк.', nightcore: 'Nightcore', slowed: 'Slowed + Reverb', '8d': '8D', bass: 'Бас', echo: 'Відлуння', underwater: 'Під водою', radio: 'Старе радіо', karaoke: 'Мінус голос' }, fxRoom: 'Розмір залу', fxEchoMs: 'Крок відлуння', fxTurn: 'Коло 8D', fxMuffle: 'Приглушення', fxThin: 'Тонкий звук', fxWarmth: 'Теплий перегруз', fxWidth: 'Ширина стерео', fxKaraoke: 'Прибрати голос', fxKeepPitch: 'Швидкість без зміни тону', fxEq: 'Еквалайзер', fxReverb: 'Реверберація', fxSpeed: 'Швидкість', fxEcho: 'Відлуння', fx8d: '8D-звук', fxLimited: 'Ця площадка віддає захищений звук: тут діє лише швидкість (Nightcore, Slowed без реверберації).', explicit: 'Нецензурний вміст', toNow: 'До поточного треку' },
   en: { queue: 'Queue', search: 'Search', lyrics: 'Lyrics', exit: 'To the mini player', settings: 'Settings', library: 'Library', like: 'Like', unlike: 'Remove from liked', liked: 'Liked', playlists: 'Playlists', artists: 'Artists', back: 'Back', loading: 'Loading…', signin: 'Sign in', signedOut: 'Sign in to see your playlists, liked tracks and artists here.', playall: 'Play all', libempty: 'Nothing here yet', now: 'playing now', prev: 'Previous track', next: 'Next track', play: 'Play', pause: 'Pause',
     mute: 'Mute', unmute: 'Unmute', volume: 'Volume', seek: 'Seek', close: 'Close', add: 'Add to queue', playNext: 'Play next', addEnd: 'Add to the end of the queue', undo: 'Undo', byHand: 'Added by you', move: 'Move: drag, or Alt + arrows',
     covers: 'Covers. Arrows and the wheel browse, Enter or the button plays', demo: 'Demo mode, no sound', placeholder: 'Track or artist', searching: 'Searching…', nothing: 'Nothing found',
@@ -31,7 +31,7 @@ const Words = {
     periods: { day: 'Today', week: 'Week', month: 'Month', year: 'Year', all: 'All time' }, topArtists: 'Top artists', topTracks: 'Top tracks',
     playsOf: (n) => `${n} play${n === 1 ? '' : 's'}`, minutesOf: (n) => `${n} min`, hoursOf: (n) => `${n} h`, karaokeHint: 'Esc or a click: back', popular: 'Popular', albums: 'Albums', follow: 'Follow', following: 'Following', allTracks: 'All tracks', recommend: (n) => `Suggestions on ${n}`, toCueflow: 'Back to Cueflow', addMine: 'Add to my queue', siteHint: 'Open a track, an album or a playlist and add it to your queue',
     clock: 'Clock', clockOn: 'Show', font: 'Font', size: 'Size', color: 'Colour', place: 'Place', h12: '12 hours', sec: 'Seconds', date: 'Date', style: 'Appears', nextLine: 'Next line', colorWhite: 'White', colorCover: 'Like the cover', colorOwn: 'Own colour', ownText: 'Paste your own text', textHint: 'Paste the words. Times are fine too: [00:12.50] line. Empty: look them up again.', noTrack: 'Start a track first',
-    clockPlaces: { tc: 'Top middle', tl: 'Top left', tr: 'Top right', bl: 'Bottom left', br: 'Bottom right' }, lyricPlaces: { below: 'Under the player', above: 'Above the covers', bottom: 'Bottom of the screen' }, styles: { fade: 'Smoothly', slide: 'From below', words: 'Word by word', type: 'Typewriter', karaoke: 'Karaoke' }, history: 'recent', added: 'Added to the queue', sources: 'Music platforms', open: 'Open', otherSignin: 'Sign in to another platform', sleep: 'Sleep timer', sleepOff: 'Music plays with no limit.', sleepEnd: 'End of track', sleepAtEnd: 'Pause after this track.', sleepLeft: 'Pause in', sleepMin: 'min', fx: 'Sound effects', fxNames: { off: 'Off', nightcore: 'Nightcore', slowed: 'Slowed + Reverb', '8d': '8D', bass: 'Bass', echo: 'Echo', underwater: 'Underwater', radio: 'Old radio', karaoke: 'Instrumental' }, fxRoom: 'Room size', fxEchoMs: 'Echo time', fxTurn: '8D turn', fxMuffle: 'Muffle', fxThin: 'Thin sound', fxWarmth: 'Warm drive', fxWidth: 'Stereo width', fxKaraoke: 'Remove vocals', fxKeepPitch: 'Speed keeps pitch', fxEq: 'Equalizer', fxReverb: 'Reverb', fxSpeed: 'Speed', fxEcho: 'Echo', fx8d: '8D audio', fxLimited: 'This service plays protected sound: only speed works here (Nightcore, Slowed without reverb).' },
+    clockPlaces: { tc: 'Top middle', tl: 'Top left', tr: 'Top right', bl: 'Bottom left', br: 'Bottom right' }, lyricPlaces: { below: 'Under the player', above: 'Above the covers', bottom: 'Bottom of the screen' }, styles: { fade: 'Smoothly', slide: 'From below', words: 'Word by word', type: 'Typewriter', karaoke: 'Karaoke' }, history: 'recent', added: 'Added to the queue', sources: 'Music platforms', open: 'Open', otherSignin: 'Sign in to another platform', sleep: 'Sleep timer', sleepOff: 'Music plays with no limit.', sleepEnd: 'End of track', sleepAtEnd: 'Pause after this track.', sleepLeft: 'Pause in', sleepMin: 'min', fx: 'Sound effects', fxNames: { off: 'Off', nightcore: 'Nightcore', slowed: 'Slowed + Reverb', '8d': '8D', bass: 'Bass', echo: 'Echo', underwater: 'Underwater', radio: 'Old radio', karaoke: 'Instrumental' }, fxRoom: 'Room size', fxEchoMs: 'Echo time', fxTurn: '8D turn', fxMuffle: 'Muffle', fxThin: 'Thin sound', fxWarmth: 'Warm drive', fxWidth: 'Stereo width', fxKaraoke: 'Remove vocals', fxKeepPitch: 'Speed keeps pitch', fxEq: 'Equalizer', fxReverb: 'Reverb', fxSpeed: 'Speed', fxEcho: 'Echo', fx8d: '8D audio', fxLimited: 'This service plays protected sound: only speed works here (Nightcore, Slowed without reverb).', explicit: 'Explicit', toNow: 'Jump to playing track' },
 };
 let W = Words.uk;
 
@@ -60,6 +60,11 @@ function icon(id) {
   return s;
 }
 const label = (e, text) => { e.setAttribute('aria-label', text); e.title = text; };
+function explicitBadge() {
+  const e = el('i', 'exp', 'E');
+  label(e, W.explicit);
+  return e;
+}
 function picture(item) {
   const blank = () => {
     const n = el('div', 'noart', ([...(item.title || '♪')][0] || '♪').toUpperCase());
@@ -196,13 +201,16 @@ function layout() {
   }
 }
 function makeCard(item) {
-  const c = { el: el('div', 'card'), shade: el('div', 'shade'), cap: el('div', 'cap'), go: el('button', 'go'), art: item.art, index: 0 };
+  const c = { el: el('div', 'card'), shade: el('div', 'shade'), cap: el('div', 'cap'), go: el('button', 'go'), art: item.art, explicit: !!item.explicit, index: 0 };
   const cover = el('div', 'cover');
   c.go.append(icon('i-play'));
   label(c.go, `${W.play}: ${item.title}`);
   c.go.onclick = (e) => { e.stopPropagation(); playIndex(c.index); };
   cover.append(picture(item), c.shade, c.go);
-  c.cap.append(el('b', '', item.title), el('span', '', item.artist));
+  const head = el('div', 'title');
+  head.append(el('b', '', item.title));
+  if (item.explicit) head.append(explicitBadge());
+  c.cap.append(head, el('span', '', item.artist));
   c.el.append(cover, c.cap);
   c.el.dataset.key = item.key;
   return c;
@@ -295,6 +303,7 @@ const paint = (r) => r.style.setProperty('--v', (100 * (r.value - r.min) / (r.ma
 function renderPlayer() {
   const t = S.track, m = $('#mini');
   $('#ptitle').textContent = t?.title || '';
+  $('#pexp').hidden = !(t?.explicit || (currentItem() && same(currentItem(), t) && currentItem().explicit));
   if ($('#partist').textContent !== (t?.artist || '')) $('#partist').replaceChildren(who(t?.artist));
   if (!t?.art) m.removeAttribute('src'); else if (m.getAttribute('src') !== t.art) m.src = t.art;
   document.body.classList.toggle('playing', S.playing);
@@ -678,9 +687,10 @@ function applyQueue(q) {
   if (switched) S.demo || showTab(id);
   for (const [k, c] of cards) {
     const it = S.items.find((t) => t.key === k);
-    if (!it || it.art !== c.art) { c.el.remove(); cards.delete(k); }
+    if (!it || it.art !== c.art || !!it.explicit !== c.explicit) { c.el.remove(); cards.delete(k); }
   }
   if (!Drag.on) renderQueue();
+  $('#pexp').hidden = !(S.track?.explicit || (currentItem() && same(currentItem(), S.track) && currentItem().explicit));
   const now = currentItem()?.key;
   if (now && (now !== oldKey || wasOnCurrent || followNext)) focusKey = now; // another track started: bring it to the middle
   else if (!S.items.some((t) => t.key === focusKey)) focusKey = now ?? S.items[0]?.key ?? null;
@@ -692,7 +702,7 @@ function showStarting(item) {
   if (!Want.track) Want.from = S.track; // the one playing before: while it is still reported, nothing new came yet
   Want.track = item; Want.trackAt = performance.now();
   Want.seek = null; Want.playing = null;
-  Object.assign(S, { track: { key: item.key, title: item.title, artist: item.artist, art: item.art }, pos: 0, at: performance.now(), dur: item.dur || 0, playing: true });
+  Object.assign(S, { track: { key: item.key, title: item.title, artist: item.artist, art: item.art, ...(item.explicit ? { explicit: true } : {}) }, pos: 0, at: performance.now(), dur: item.dur || 0, playing: true });
   lineShown = null;
   document.body.classList.add('starting');
   setBackdrop(item.art || null);
@@ -785,6 +795,8 @@ function words(lang) {
   $('#search input').placeholder = W.placeholder;
   $('#search input').setAttribute('aria-label', W.placeholder);
   $('#search').setAttribute('aria-label', W.search);
+  for (const e of $$('.exp')) label(e, W.explicit);
+  for (const m of $$('.rail .mark')) label(m, W.toNow);
 }
 
 // ---------- demo ----------

@@ -14,7 +14,7 @@ internal sealed class UpcomingProvider : IMediaProvider
 
     public string Name => "Queue";
     public TrackInfo? Track => _track is { } t
-        ? new TrackInfo(t.Original.Title, t.Original.Artist, "", _cover, SourceId(t.Source))
+        ? new TrackInfo(t.Original.Title, t.Original.Artist, "", _cover, SourceId(t.Source), t.Original.Explicit)
         : null;
     public PlayState State { get; private set; } = PlayState.Stopped;
     public TimeSpan Duration => _track?.Original.Duration ?? TimeSpan.Zero;

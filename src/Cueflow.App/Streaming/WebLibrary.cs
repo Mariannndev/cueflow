@@ -199,7 +199,7 @@ internal sealed partial class WebLibrary
 
     private static SourcedTrack ToTrack(string source, Row r) => new(source, new CatalogTrack(
         source == SourcedTrack.Spotify ? "spotify:track:" + r.Id.Split('/')[^1] : r.Id,
-        r.Title, r.Artist, "", ParseTime(r.Dur), r.Art));
+        r.Title, r.Artist, "", ParseTime(r.Dur), r.Art, Explicit: r.Explicit));
 
     private static TimeSpan ParseTime(string s)
     {
@@ -214,7 +214,7 @@ internal sealed partial class WebLibrary
 
     // ---------- reading a page ----------
 
-    private sealed record Row(string Id, string Title, string Artist, string Dur, string? Art, string Kind);
+    private sealed record Row(string Id, string Title, string Artist, string Dur, string? Art, string Kind, bool Explicit = false);
     private sealed record Answer(List<Row> Items, bool Done, int Total);
 
     private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
@@ -255,7 +255,7 @@ internal sealed partial class WebLibrary
           const text = (e) => (e?.innerText || e?.textContent || '').replace(/\s+/g, ' ').trim();
           const abs = (h) => new URL(h, location.origin).href;
           const bg = (e) => { const m = /url\("?(.*?)"?\)/.exec(e?.style?.backgroundImage || ''); return m ? m[1].replace(/-t\d+x\d+\./, '-t500x500.') : null; };
-          const add = (r) => { const known = L.map.get(r.id); if (known) { if (!known.art && r.art) { known.art = r.art; fresh.add(known); } return; } if (r.id && r.title) { const x = { id: r.id, title: r.title, artist: r.artist || '', dur: r.dur || '', art: r.art || null, kind: r.kind || '' }; L.map.set(r.id, x); fresh.add(x); } };
+          const add = (r) => { const known = L.map.get(r.id); if (known) { if ((!known.art && r.art) || (!known.explicit && r.explicit)) { known.art ||= r.art || null; known.explicit ||= !!r.explicit; fresh.add(known); } return; } if (r.id && r.title) { const x = { id: r.id, title: r.title, artist: r.artist || '', dur: r.dur || '', art: r.art || null, kind: r.kind || '', explicit: !!r.explicit }; L.map.set(r.id, x); fresh.add(x); } };
           let rows = [];
           try { /*COLLECT*/ } catch (e) { L.error = String(e); }
           let end = true;
@@ -283,6 +283,8 @@ internal sealed partial class WebLibrary
         """;
 
     private const string SpotifyTrackRows = """
+        const expRe = /explicit|нецензур|ненорматив|віков|explizit|explicite|explícit|неприст|sansür|露骨|무삭제/i;
+        const spExp = (r) => !!r.querySelector('[data-testid*="explicit" i]') || [...r.querySelectorAll('[aria-label], [title], [data-testid=tag]')].some(s => !s.closest('a, button') && (expRe.test((s.getAttribute('aria-label') || '') + ' ' + (s.title || '')) || (s.tagName === 'SPAN' && text(s) === 'E')));
         for (const r of rows) {
           const a = r.querySelector('a[href*="/track/"]');
           if (!a) continue;
@@ -291,7 +293,8 @@ internal sealed partial class WebLibrary
           add({ id: abs(a.getAttribute('href')), title: text(a),
                 artist: [...r.querySelectorAll('a[href*="/artist/"]')].map(text).join(', '),
                 dur: (r.innerText.match(/\b\d+:\d\d(?::\d\d)?\b/g) || []).pop(),
-                art: img ? img.src.replace(/ab67616d0000(4851|1e02)/, 'ab67616d0000b273') : null });
+                art: img ? img.src.replace(/ab67616d0000(4851|1e02)/, 'ab67616d0000b273') : null,
+                explicit: spExp(r) });
         }
         """;
 
@@ -383,6 +386,7 @@ internal sealed partial class WebLibrary
     private const string YouTubeHelpers = """
         const thumb = (t) => { const l = (t?.musicThumbnailRenderer || t?.croppedSquareThumbnailRenderer || t)?.thumbnail?.thumbnails || t?.thumbnails || []; return l.length ? l[l.length - 1].url.replace(/=w\d+-h\d+/, '=w544-h544') : null; };
         const runs = (t) => t?.runs || [];
+        const ytExp = (d, r) => (d?.badges || []).some(b => /EXPLICIT/i.test(b?.musicInlineBadgeRenderer?.icon?.iconType || '')) || [...(r?.querySelectorAll('ytmusic-inline-badge-renderer') || [])].some(b => /EXPLICIT/i.test(b.data?.icon?.iconType || '') || /explicit|нецензур|ненорматив|віков|explizit|explicite|explícit/i.test((b.getAttribute('aria-label') || '') + ' ' + (b.title || '') + ' ' + (b.querySelector('[aria-label]')?.getAttribute('aria-label') || '')));
         """;
 
     private const string YouTubeRows = YouTubeHelpers + """
@@ -394,7 +398,7 @@ internal sealed partial class WebLibrary
           if (!v) continue;
           const artists = col(1).filter(x => (x.navigationEndpoint?.browseEndpoint?.browseId || '').startsWith('UC')).map(x => x.text);
           const times = [...runs(d.fixedColumns?.[0]?.musicResponsiveListItemFixedColumnRenderer?.text), ...col(1)].map(x => x.text.trim()).filter(x => /^\d+:\d\d(:\d\d)?$/.test(x));
-          add({ id: 'https://music.youtube.com/watch?v=' + v, title: col(0).map(x => x.text).join(''), artist: artists.join(', ') || col(1)[0]?.text, dur: times[0], art: thumb(d.thumbnail) });
+          add({ id: 'https://music.youtube.com/watch?v=' + v, title: col(0).map(x => x.text).join(''), artist: artists.join(', ') || col(1)[0]?.text, dur: times[0], art: thumb(d.thumbnail), explicit: ytExp(d, r) });
         }
         """;
 
@@ -405,7 +409,7 @@ internal sealed partial class WebLibrary
           const d = r.data || {}, title = runs(d.title).map(x => x.text).join('');
           if (!d.videoId || names.has(title)) continue; // the song and its video version come in pairs
           names.add(title);
-          add({ id: 'https://music.youtube.com/watch?v=' + d.videoId, title, artist: runs(d.shortBylineText).map(x => x.text).join(''), dur: runs(d.lengthText)[0]?.text, art: thumb(d.thumbnail) });
+          add({ id: 'https://music.youtube.com/watch?v=' + d.videoId, title, artist: runs(d.shortBylineText).map(x => x.text).join(''), dur: runs(d.lengthText)[0]?.text, art: thumb(d.thumbnail), explicit: ytExp(d, r) });
         }
         """;
 

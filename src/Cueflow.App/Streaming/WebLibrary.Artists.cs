@@ -95,11 +95,11 @@ internal sealed partial class WebLibrary
             (duration <= TimeSpan.Zero || t.Original.Duration <= TimeSpan.Zero || Math.Abs((t.Original.Duration - duration).TotalSeconds) < 12));
 
     /// <summary>What the page the owner has open is about: a track, or a list of tracks; null when neither.</summary>
-    public static (SourcedTrack? Track, LibraryList? List)? Describe(string source, string url, string title, string artist, string? art)
+    public static (SourcedTrack? Track, LibraryList? List)? Describe(string source, string url, string title, string artist, string? art, bool isExplicit = false)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var u)) return null;
         var parts = u.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
-        (SourcedTrack?, LibraryList?) Track(string id) => (new SourcedTrack(source, new CatalogTrack(id, title, artist, "", TimeSpan.Zero, art)), null);
+        (SourcedTrack?, LibraryList?) Track(string id) => (new SourcedTrack(source, new CatalogTrack(id, title, artist, "", TimeSpan.Zero, art, Explicit: isExplicit)), null);
         (SourcedTrack?, LibraryList?) List(string kind, string address) => (null, new LibraryList(source, kind, address, title, art, artist));
         switch (source)
         {
@@ -178,7 +178,7 @@ internal sealed partial class WebLibrary
         const text = (e) => (e?.innerText || e?.textContent || '').replace(/\s+/g, ' ').trim();
         const abs = (h) => new URL(h, location.origin).href;
         const bg = (e) => { const m = /url\("?(.*?)"?\)/.exec(e?.style?.backgroundImage || ''); return m ? m[1].replace(/-t\d+x\d+\./, '-t500x500.') : null; };
-        const add = (r) => { const known = L.map.get(r.id); if (known) { known.art ||= r.art || null; return; } if (r.id && r.title) L.map.set(r.id, { id: r.id, title: r.title, artist: r.artist || '', dur: r.dur || '', art: r.art || null, kind: '' }); };
+        const add = (r) => { const known = L.map.get(r.id); if (known) { known.art ||= r.art || null; known.explicit ||= !!r.explicit; return; } if (r.id && r.title) L.map.set(r.id, { id: r.id, title: r.title, artist: r.artist || '', dur: r.dur || '', art: r.art || null, kind: '', explicit: !!r.explicit }); };
         // Parts of the page come one after another: answer once nothing has changed for a round.
         const calm = (card, whole) => { const now = JSON.stringify(card); L.same = now === L.was ? L.same + 1 : 0; L.was = now; return (whole && L.same >= 1) || Date.now() - L.t0 > 9000 ? card : null; };
         let rows = [];
@@ -209,7 +209,7 @@ internal sealed partial class WebLibrary
         for (const r of document.querySelector('ytmusic-shelf-renderer')?.querySelectorAll('ytmusic-responsive-list-item-renderer') || []) {
           const x = r.data || {}, col = (i) => runs(x.flexColumns?.[i]?.musicResponsiveListItemFlexColumnRenderer?.text);
           const v = x.playlistItemData?.videoId || col(0)[0]?.navigationEndpoint?.watchEndpoint?.videoId;
-          if (v) add({ id: 'https://music.youtube.com/watch?v=' + v, title: col(0).map(t => t.text).join(''), artist: col(1).filter(t => (t.navigationEndpoint?.browseEndpoint?.browseId || '').startsWith('UC')).map(t => t.text).join(', '), art: thumb(x.thumbnail) });
+          if (v) add({ id: 'https://music.youtube.com/watch?v=' + v, title: col(0).map(t => t.text).join(''), artist: col(1).filter(t => (t.navigationEndpoint?.browseEndpoint?.browseId || '').startsWith('UC')).map(t => t.text).join(', '), art: thumb(x.thumbnail), explicit: ytExp(x, r) });
         }
         const albums = [...document.querySelectorAll('ytmusic-two-row-item-renderer')].map(r => r.data || {}).filter(x => (x.navigationEndpoint?.browseEndpoint?.browseId || '').startsWith('MPRE'))
           .map(x => ({ id: 'https://music.youtube.com/browse/' + x.navigationEndpoint.browseEndpoint.browseId, title: runs(x.title).map(t => t.text).join(''), sub: '', art: thumb(x.thumbnailRenderer) }));

@@ -22,6 +22,7 @@ internal sealed class WebPlayerSession
     public double Position, Duration, Volume = -1;
     public DateTimeOffset Stamp = DateTimeOffset.Now;
     public bool Playing;
+    public bool Explicit;
     /// <summary>The page's playback speed (Nightcore, Slowed): the track's time runs this much faster.</summary>
     public double Rate = 1;
     /// <summary>EQ and reverb are on but this player's sound may not be read (protected).</summary>
