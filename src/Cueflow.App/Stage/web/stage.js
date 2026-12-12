@@ -188,7 +188,7 @@ function layout() {
     const m = (p) => A[p] + (B[p] - A[p]) * f;
     const angle = reduced.matches ? 0 : -m('r') * side, x = m('x') * side, sc = m('s').toFixed(4);
     c.el.style.transform =
-      deck === 'column' ? `translate(0px, ${(x * 1.1 + side * Math.min(1, a) * 84).toFixed(2)}px) rotateX(${(-angle * .9).toFixed(2)}deg) scale(${sc})`
+      deck === 'column' ? `translate(0px, ${(x * 1.1 + side * Math.min(1, a) * 122).toFixed(2)}px) rotateX(${(-angle * .9).toFixed(2)}deg) scale(${sc})`
       : deck === 'flat' ? `translate(${(x * 1.12).toFixed(2)}px, ${(-m('y') * 1.4).toFixed(2)}px) scale(${sc})`
       : deck === 'single' ? `translate(${(x * 1.7).toFixed(2)}px, 0px) scale(${(1.22 - Math.min(1, a) * .3).toFixed(4)})`
       : `translate(${x.toFixed(2)}px, ${m('y').toFixed(2)}px) rotateY(${angle.toFixed(2)}deg) scale(${sc})`;
