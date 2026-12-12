@@ -338,6 +338,12 @@ input[type=range]:disabled { opacity: .45; cursor: default; }
 #lyrics[data-style=karaoke] .w { color: transparent; text-shadow: none; filter: drop-shadow(0 1px 6px rgba(0, 0, 0, .6)); -webkit-background-clip: text; background-clip: text; background-size: 200% 100%;
   background-image: linear-gradient(90deg, var(--ink) 50%, color-mix(in srgb, var(--ink) 38%, transparent) 50%); animation: lyric-sing 1s linear both; }
 body:not(.playing) #lyrics .w { animation-play-state: paused; }
+/* backing vocals and shouts: beside the line, smaller and quieter; a line that is only that is quieter too */
+#lyrics .bv { display: inline-block; margin-left: .5em; font-size: .68em; font-style: italic; font-weight: 500; vertical-align: .12em; color: color-mix(in srgb, var(--ink) 64%, transparent); animation: lyric-aside .45s var(--out) backwards; }
+#lyrics p:last-child .bv { animation: none; }
+#lyrics .only-bv { font-style: italic; font-weight: 500 !important; color: color-mix(in srgb, var(--ink) 70%, transparent) !important; }
+body:not(.playing) #lyrics .bv.later { animation-play-state: paused; } /* waits for its words, like they wait for the song */
+@keyframes lyric-aside { from { opacity: 0; translate: -6px 0; } }
 @keyframes lyric-fade { from { opacity: 0; } }
 @keyframes lyric-slide { from { opacity: 0; translate: 0 22px; } }
 @keyframes lyric-word { from { opacity: 0; translate: 0 8px; filter: blur(4px); } }

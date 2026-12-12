@@ -184,16 +184,17 @@ function lyricsTick(p) {
     const m = (a + b) >> 1;
     if (L[m][0] <= ms) { i = m; a = m + 1; } else b = m - 1;
   }
-  const now = i >= 0 ? L[i][1] : '', next = L[i + 1]?.[1] || '', key = `${i}\n${now}\n${next}`;
+  const line = i >= 0 ? L[i][1] : '', nextLine = L[i + 1]?.[1] || '', key = `${i}\n${line}\n${nextLine}`;
   if (key === lineShown) return;
   lineShown = key;
-  const [a, b] = $$('#lyrics p');
-  b.textContent = next;
+  const [a, b] = $$('#lyrics p'), [now, aside] = voices(line), [next, nextAside] = voices(nextLine);
+  b.replaceChildren(next, ...backing(nextAside));
   a.className = '';
   void a.offsetWidth; // starts the line's animation anew
   a.className = 'in';
+  a.classList.toggle('only-bv', !now && !!aside);
   const style = reduced.matches ? 'fade' : Look.lyrics.style;
-  if (!now || style === 'fade' || style === 'slide') { a.textContent = now; return; }
+  if (!now || style === 'fade' || style === 'slide') { a.replaceChildren(now || aside, ...backing(now ? aside : '')); return; }
   // Words (or letters) share the line's time by their length; what has been sung already stands there at once.
   const letters = style === 'type', parts = letters ? [...now] : now.split(/(?<=\s)/), total = [...now].length || 1;
   const gap = (L[i + 1]?.[0] ?? L[i][0] + 5000) - L[i][0], gone = ms - L[i][0];
@@ -205,5 +206,18 @@ function lyricsTick(p) {
     if (style === 'karaoke') s.style.animationDuration = `${Math.max(60, n / total * len).toFixed(0)}ms`;
     at += n;
     return s;
-  }));
+  }), ...backing(aside, len - gone));
+}
+
+// Backing vocals and shouts come in brackets: "I'm alive (alive!)". They stand aside, smaller and quieter.
+function voices(line) {
+  const side = [];
+  const main = line.replace(/\s*\(([^()]*\S[^()]*)\)\s*/g, (_, v) => { side.push(v.trim()); return ' '; }).replace(/\s{2,}/g, ' ').trim();
+  return [main, side.join(' · ')];
+}
+function backing(text, delay = 0) {
+  if (!text) return [];
+  const s = el('span', 'bv', text);
+  if (delay > 0) { s.classList.add('later'); s.style.animationDelay = `${delay.toFixed(0)}ms`; }
+  return [s];
 }
