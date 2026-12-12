@@ -42,7 +42,8 @@ internal sealed partial class StageController
         if (!VideosWanted) return;
         await Task.Delay(2500);
         if (mine != _choicesRequest || request != _clipRequest || _window is null) return;
-        var song = await _finder.SearchAsync(track.Artist, track.Title, _media.Duration);
+        // A song known to have no video of its own is not searched again: the artist's videos are the choices.
+        var song = _finder.Cached(track.Artist, track.Title) == "" ? Array.Empty<ClipCandidate>() : await _finder.SearchAsync(track.Artist, track.Title, _media.Duration);
         var other = await _finder.ArtistVideosAsync(track.Artist);
         if (mine != _choicesRequest || request != _clipRequest) return;
         var list = song.Take(4).Concat(other.Where(o => song.All(s => s.VideoId != o.VideoId)).Take(4)).ToList();

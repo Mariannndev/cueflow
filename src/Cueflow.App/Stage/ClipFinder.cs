@@ -68,30 +68,52 @@ internal sealed class ClipFinder
         })()
         """;
 
-    private readonly Dictionary<string, Task<IReadOnlyList<ClipCandidate>>> _searches = new();
+    /// <summary>One YouTube search (or two: the video, then a live performance), shared by everyone who asks for that song.</summary>
+    private sealed class Search
+    {
+        public Task<IReadOnlyList<ClipCandidate>> Task = null!;
+        public readonly DateTime At = DateTime.UtcNow;
+        /// <summary>A results page did not load in time: an empty list then is no answer, and is asked again.</summary>
+        public bool Unanswered;
+    }
+
+    // Every search loads YouTube in a hidden page (seconds of work, ~150 MB): one answer serves the look-ahead, the
+    // video and the choices. "Nothing fits" is kept a while too; only a page that did not answer is asked again at once.
+    private static readonly TimeSpan KeepNothing = TimeSpan.FromMinutes(30);
+    private readonly Dictionary<string, Search> _searches = new();
+
+    private static bool Reusable(Search s, TimeSpan keepNothing) =>
+        !s.Task.IsCompleted || (!s.Task.IsFaulted && !s.Task.IsCanceled &&
+                                (s.Task.Result.Count > 0 || (!s.Unanswered && DateTime.UtcNow - s.At < keepNothing)));
 
     /// <summary>Best videos for the song, best first (empty when nothing fits). A search made ahead of time is used again.</summary>
     public Task<IReadOnlyList<ClipCandidate>> SearchAsync(string artist, string title, TimeSpan duration)
     {
         var key = Key(artist.Split(',', '&')[0], title);
-        if (_searches.TryGetValue(key, out var known) && !(known.IsCompleted && (known.IsFaulted || known.Result.Count == 0))) return known;
+        if (_searches.TryGetValue(key, out var known) && Reusable(known, KeepNothing)) return known.Task;
         if (_searches.Count > 200) _searches.Clear();
-        return _searches[key] = SearchNowAsync(artist, title, duration);
+        var s = _searches[key] = new Search();
+        s.Task = SearchNowAsync(artist, title, duration, s);
+        return s.Task;
     }
 
-    private async Task<IReadOnlyList<ClipCandidate>> SearchNowAsync(string artist, string title, TimeSpan duration)
+    /// <summary>False when the last search for the song got no answer from YouTube (so "no video" is not certain).</summary>
+    public bool Answered(string artist, string title) =>
+        !_searches.TryGetValue(Key(artist.Split(',', '&')[0], title), out var s) || !s.Unanswered;
+
+    private async Task<IReadOnlyList<ClipCandidate>> SearchNowAsync(string artist, string title, TimeSpan duration, Search s)
     {
-        var found = await SearchOnceAsync(artist, title, duration, live: false);
+        var found = await SearchOnceAsync(artist, title, duration, live: false, s);
         // No music video: the artist performing the song (a concert, a live session) is the next best thing.
-        return found.Count > 0 ? found : await SearchOnceAsync(artist, title, duration, live: true);
+        return found.Count > 0 ? found : await SearchOnceAsync(artist, title, duration, live: true, s);
     }
 
-    private async Task<IReadOnlyList<ClipCandidate>> SearchOnceAsync(string artist, string title, TimeSpan duration, bool live)
+    private async Task<IReadOnlyList<ClipCandidate>> SearchOnceAsync(string artist, string title, TimeSpan duration, bool live, Search s)
     {
         var q = $"{artist} {CleanTitle(title)} " + (live ? "live" : "official video");
         var json = await _host.ReadPageAsync("https://www.youtube.com/results?search_query=" + Uri.EscapeDataString(q), ReadResults, TimeSpan.FromSeconds(12));
         var list = new List<ClipCandidate>();
-        if (json is null) return list;
+        if (json is null) { s.Unanswered = true; return list; }
         try
         {
             using var doc = JsonDocument.Parse(json);
@@ -113,24 +135,26 @@ internal sealed class ClipFinder
         return ranked;
     }
 
-    private readonly Dictionary<string, Task<IReadOnlyList<ClipCandidate>>> _artistSearches = new();
+    private readonly Dictionary<string, Search> _artistSearches = new();
 
     /// <summary>The artist's other music videos (to offer one for a song that has none of its own), best first.</summary>
     public Task<IReadOnlyList<ClipCandidate>> ArtistVideosAsync(string artist)
     {
         var key = Normalize(artist.Split(',', '&')[0]);
         if (key.Length == 0) return Task.FromResult<IReadOnlyList<ClipCandidate>>(Array.Empty<ClipCandidate>());
-        if (_artistSearches.TryGetValue(key, out var known) && !(known.IsCompleted && known.IsFaulted)) return known;
+        if (_artistSearches.TryGetValue(key, out var known) && Reusable(known, TimeSpan.MaxValue)) return known.Task; // an artist's videos change rarely
         if (_artistSearches.Count > 100) _artistSearches.Clear();
-        return _artistSearches[key] = ArtistVideosNowAsync(artist.Split(',', '&')[0].Trim());
+        var s = _artistSearches[key] = new Search();
+        s.Task = ArtistVideosNowAsync(artist.Split(',', '&')[0].Trim(), s);
+        return s.Task;
     }
 
-    private async Task<IReadOnlyList<ClipCandidate>> ArtistVideosNowAsync(string artist)
+    private async Task<IReadOnlyList<ClipCandidate>> ArtistVideosNowAsync(string artist, Search s)
     {
         var q = $"{artist} official music video";
         var json = await _host.ReadPageAsync("https://www.youtube.com/results?search_query=" + Uri.EscapeDataString(q), ReadResults, TimeSpan.FromSeconds(12));
         var list = new List<ClipCandidate>();
-        if (json is null) return list;
+        if (json is null) { s.Unanswered = true; return list; }
         try
         {
             using var doc = JsonDocument.Parse(json);

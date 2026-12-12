@@ -449,7 +449,7 @@ internal sealed partial class StageController
         if (_queues.Playing.Upcoming is not { } next || ReferenceEquals(next, _ahead)) return;
         _ahead = next;
         _ = _lyrics.PrefetchAsync(next.Original);
-        if (_config.Current.Stage.MusicVideo && next.Original.Title.Length > 0 && _finder.Cached(next.Original.Artist, next.Original.Title) is null)
+        if (VideosWanted && !OutOfSight && next.Original.Title.Length > 0 && _finder.Cached(next.Original.Artist, next.Original.Title) is null)
             _ = _finder.SearchAsync(next.Original.Artist, next.Original.Title, next.Original.Duration);
     }
 

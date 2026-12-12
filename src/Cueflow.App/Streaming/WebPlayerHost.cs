@@ -206,7 +206,7 @@ internal sealed class WebPlayerHost : IDisposable
     private static readonly TimeSpan ReaderIdle = TimeSpan.FromSeconds(6); // a reading page holds ~150 MB
     private readonly Stack<CoreWebView2Controller> _idleReaders = new();
     private readonly SemaphoreSlim _readers = new(MaxReaders, MaxReaders);
-    private int _readerUse;
+    private int _readsRunning, _readsDone;
 
     /// <summary>
     /// Opens <paramref name="url"/> (a service's own page, signed in with the owner's cookies) in a hidden page and
@@ -226,7 +226,7 @@ internal sealed class WebPlayerHost : IDisposable
         try { await _readers.WaitAsync(cancel); }
         catch (OperationCanceledException) { return; }
         CoreWebView2Controller? reader = null;
-        int use = ++_readerUse;
+        _readsRunning++;
         try
         {
             reader = _idleReaders.Count > 0 ? _idleReaders.Pop() : await CreateController();
@@ -265,13 +265,16 @@ internal sealed class WebPlayerHost : IDisposable
                 catch { }
             }
             _readers.Release();
-            _ = CloseIdleReaders();
+            _readsRunning--;
+            _ = CloseIdleReaders(++_readsDone);
         }
 
-        async Task CloseIdleReaders()
+        // The pages are closed once the last read has been over a while and no other has started or ended since,
+        // whichever of two reads at once ends last.
+        async Task CloseIdleReaders(int done)
         {
             await Task.Delay(ReaderIdle);
-            if (use == _readerUse) CloseReaders();
+            if (done == _readsDone && _readsRunning == 0) CloseReaders();
         }
     }
 

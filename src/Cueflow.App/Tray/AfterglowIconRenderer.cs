@@ -19,8 +19,6 @@ internal sealed class AfterglowIconRenderer : IDisposable
     private const int SM_CXSMICON = 49;
 
     private Bitmap? _canvas;
-    private Icon? _icon;
-    private IntPtr _hIcon;
 
     public int Size { get; private set; }
 
@@ -36,15 +34,34 @@ internal sealed class AfterglowIconRenderer : IDisposable
         _canvas = new Bitmap(size, size, PixelFormat.Format32bppArgb);
     }
 
+    // The side cards open in this many steps: at tray size their whole move is under a pixel, so more would not show.
+    // Each step is drawn once and kept: a frame of music costs a look-up, and the tray is told only when it changes.
+    private const int Steps = 8;
+    private readonly Dictionary<int, (Icon Icon, IntPtr Handle)> _frames = new();
+    private readonly List<(Icon Icon, IntPtr Handle)> _retired = new();
+    private Core.Theme? _framesTheme;
+    private int _framesSize;
+
     /// <param name="pulse">0..1 kick impulse.</param>
     /// <param name="level">0..1 loudness (keeps a soft glow between kicks).</param>
     /// <param name="playing">Paused/stopped draws a dimmed, static icon.</param>
     public Icon Render(CoverArt? cover, float pulse, float level, bool playing)
     {
         UpdateSize();
+        var theme = Core.Themes.Brand;
+        if (_retired.Count > 0) Release(_retired); // the caller has shown a newer icon since they were retired
+        if (theme != _framesTheme || Size != _framesSize)
+        {
+            _retired.AddRange(_frames.Values); // one of them may still be on screen until the caller shows the new one
+            _frames.Clear();
+            _framesTheme = theme;
+            _framesSize = Size;
+        }
+        int step = playing ? (int)Math.Round(Math.Clamp(Math.Max(pulse, level * 0.5f), 0f, 1f) * (Steps - 1)) : -1;
+        if (_frames.TryGetValue(step, out var known)) return known.Icon;
+
         var bmp = _canvas!;
         int s = Size;
-
         using (var g = Graphics.FromImage(bmp))
         {
             g.Clear(Color.Transparent);
@@ -53,43 +70,34 @@ internal sealed class AfterglowIconRenderer : IDisposable
             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
 
             // The Cueflow mascot in the chosen palette; its side cards open a little on each kick while music plays.
-            double spread = playing ? Math.Clamp(Math.Max(pulse, level * 0.5f), 0f, 1f) : 0;
-            Core.Mascot.Draw(g, new RectangleF(0, 0, s, s), Core.Themes.Brand, spread, playing ? 255 : 190);
+            double spread = playing ? step / (double)(Steps - 1) : 0;
+            Core.Mascot.Draw(g, new RectangleF(0, 0, s, s), theme, spread, playing ? 255 : 190);
         }
-
-        // Swap icons; destroy the previous native handle so animation never leaks GDI objects.
-        var newHandle = bmp.GetHicon();
-        var newIcon = Icon.FromHandle(newHandle);
-        var oldIcon = _icon;
-        var oldHandle = _hIcon;
-        _icon = newIcon;
-        _hIcon = newHandle;
-        // The caller assigns newIcon to the NotifyIcon first; the old one is released on the next frame.
-        _pendingDestroy.Enqueue((oldIcon, oldHandle));
-        while (_pendingDestroy.Count > 1)
-        {
-            var (ic, h) = _pendingDestroy.Dequeue();
-            ic?.Dispose();
-            if (h != IntPtr.Zero) DestroyIcon(h);
-        }
-        return newIcon;
+        var handle = bmp.GetHicon();
+        var icon = Icon.FromHandle(handle); // does not own the handle: it is destroyed with the set
+        _frames[step] = (icon, handle);
+        return icon;
     }
 
-    private readonly Queue<(Icon? Icon, IntPtr Handle)> _pendingDestroy = new();
+    private static void Release(List<(Icon Icon, IntPtr Handle)> icons)
+    {
+        foreach (var (icon, handle) in icons)
+        {
+            icon.Dispose();
+            if (handle != IntPtr.Zero) DestroyIcon(handle);
+        }
+        icons.Clear();
+    }
 
     private static Color Lerp(Color a, Color b, float t) => Color.FromArgb(
         (int)(a.R + (b.R - a.R) * t), (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t));
 
     public void Dispose()
     {
-        while (_pendingDestroy.Count > 0)
-        {
-            var (ic, h) = _pendingDestroy.Dequeue();
-            ic?.Dispose();
-            if (h != IntPtr.Zero) DestroyIcon(h);
-        }
-        _icon?.Dispose();
-        if (_hIcon != IntPtr.Zero) DestroyIcon(_hIcon);
+        Release(_retired);
+        _retired.AddRange(_frames.Values);
+        _frames.Clear();
+        Release(_retired);
         _canvas?.Dispose();
     }
 }

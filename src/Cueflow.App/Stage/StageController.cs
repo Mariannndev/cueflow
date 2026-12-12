@@ -401,6 +401,7 @@ internal sealed partial class StageController : IDisposable
         _thumbs?.Update();
         if (!_pageReady) return;
         CheckCovered();
+        ClipsWhenSeen();
         Update();
         if (--_queueCountdown <= 0)
         {
@@ -1036,6 +1037,7 @@ internal sealed partial class StageController : IDisposable
         ArtistModeTrack(track);
         _candidates.Clear();
         _clipSong = null;
+        _clipLater = null;
         _choicesRequest++;
         _choices = new();
         if (track is null || string.IsNullOrWhiteSpace(track.Title) || !VideosWanted)
@@ -1045,11 +1047,39 @@ internal sealed partial class StageController : IDisposable
             return;
         }
         _clipSong = (track.Artist, track.Title);
-        _ = LoadChoicesAsync(track, request);
         var cached = _finder.Cached(track.Artist, track.Title);
+        if (OutOfSight)
+        {
+            // Nobody sees the stage now: a known video is set up, but searching YouTube waits until it is back in sight.
+            _clipLater = (track, request);
+            SendChoices(); // the last song's choices go
+            if (cached == "") NoClip();
+            else if (cached is not null) PlayClip(cached);
+            else HideClip();
+            return;
+        }
+        LookForClip(track, request, cached);
+    }
+
+    private void LookForClip(TrackInfo track, int request, string? cached)
+    {
+        _ = LoadChoicesAsync(track, request);
         if (cached == "") NoClip();
         else if (cached is not null) PlayClip(cached);
         else _ = FindAsync(track, request);
+    }
+
+    /// <summary>The searches put off while the stage was minimized or covered, once it is seen again.</summary>
+    private (TrackInfo Track, int Request)? _clipLater;
+
+    private void ClipsWhenSeen()
+    {
+        if (_clipLater is not { } later || OutOfSight) return;
+        _clipLater = null;
+        if (later.Request != _clipRequest) return;
+        var cached = _finder.Cached(later.Track.Artist, later.Track.Title);
+        if (cached is not null) _ = LoadChoicesAsync(later.Track, later.Request); // its video (or none) is in place already
+        else LookForClip(later.Track, later.Request, cached);
     }
 
     private async Task FindAsync(TrackInfo track, int request)
@@ -1065,7 +1095,8 @@ internal sealed partial class StageController : IDisposable
     {
         if (_candidates.Count == 0)
         {
-            if (_clipSong is { } song) _finder.Remember(song.Artist, song.Title, "");
+            // "No video" is kept for good only when YouTube answered: a page that did not load is asked again next time.
+            if (_clipSong is { } song && _finder.Answered(song.Artist, song.Title)) _finder.Remember(song.Artist, song.Title, "");
             NoClip();
             return;
         }
