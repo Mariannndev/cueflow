@@ -807,10 +807,26 @@ internal sealed class MixedQueue : IDisposable
         }
     }
 
+    private int _heldAt = -1;
+    private DateTimeOffset _heldSince;
+
+    /// <summary>The sleep timer paused this track: a pause at its end is not the end of the track, the queue stays on it.</summary>
+    public void HoldAtEnd()
+    {
+        _heldAt = _currentIndex;
+        _heldSince = DateTimeOffset.UtcNow;
+    }
+
     private void TriggerAutoAdvance(int fromIndex, string reason)
     {
         if (!IsActive || _starting || _advancing || fromIndex != _currentIndex) return;
         var now = DateTimeOffset.UtcNow;
+        if (_heldAt == fromIndex)
+        {
+            // Wait here until the owner plays it again (the page may still say "playing" for a moment after the pause).
+            if (now - _heldSince < TimeSpan.FromSeconds(3) || _media?.State != PlayState.Playing) return;
+            _heldAt = -1;
+        }
         if (_lastAdvanceFromIndex == fromIndex && (now - _lastAdvanceAt) < AdvanceDebounce) return;
 
         _lastAdvanceFromIndex = fromIndex;

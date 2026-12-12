@@ -5,6 +5,8 @@
 internal sealed class SleepTimer
 {
     private const double Fade = 10;
+    // The queue moves on by itself 1.2 s before a track's end: the pause comes a little earlier, so it is first.
+    private const double EndEarly = 2;
 
     public sealed record Sound(string Song, bool Playing, double Position, double Duration);
 
@@ -49,7 +51,7 @@ internal sealed class SleepTimer
             }
             left = s.Duration > 0 ? s.Duration - s.Position : double.MaxValue;
             _left = left;
-            if (left <= 1.2) { Stop(); return; }
+            if (left <= EndEarly) { Stop(); return; }
         }
         else
         {

@@ -15,7 +15,7 @@ internal static class Program
 
         // Started by the updater from the new version's folder: swap the files, restart (no mutex: the old copy may still be closing).
         if (args.Length >= 4 && args[0] == "--apply-update" && int.TryParse(args[3], out var oldPid))
-            return Update.Updater.Apply(args[1], args[2], oldPid);
+            return Update.Updater.Apply(args[1], args[2], oldPid, args.Length >= 5 ? args[4] : "Cueflow.exe");
 
         // Offline effects check: Cueflow.exe --fx-render in.wav out.wav nightcore [pitch]
         if (Environment.GetEnvironmentVariable("CUEFLOW_FCE") == "1")

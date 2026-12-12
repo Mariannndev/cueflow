@@ -102,7 +102,7 @@ internal sealed class OtherLyricsWindow : LyricsDialog
     public OtherLyricsWindow(LyricsController lyrics) : base(Loc.T("lyrics.other"), 760, 520)
     {
         _lyrics = lyrics;
-        var q = lyrics.Query!;
+        var q = lyrics.Query ?? throw new InvalidOperationException("no song"); // the caller opens it only for a song
         _query.Text = $"{q.Artist} {q.Title}".Trim();
 
         var top = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
@@ -216,7 +216,8 @@ internal sealed class OtherLyricsWindow : LyricsDialog
             _preview.Text = doc?.ToText() ?? Loc.T("lyrics.notFound");
             _useSync.Visibility = doc is { Synced: false, Lines.Count: > 0 } ? Visibility.Visible : Visibility.Collapsed;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException) { _preview.Text = ex.Message; }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { _preview.Text = ex.Message; }
     }
 
     private static void OpenGenius(string query)

@@ -16,7 +16,7 @@ internal sealed partial class StageController
         {
             _sleep = new SleepTimer(
                 () => new SleepTimer.Sound(_trackKey ?? "", _media.State == PlayState.Playing, _media.Position.TotalSeconds, _media.Duration.TotalSeconds),
-                () => _playback.Run(_media.PauseAsync),
+                () => { _queues.Playing.HoldAtEnd(); _playback.Run(_media.PauseAsync); },
                 Level);
             _sleepTick.Tick += (_, _) => Core.Safe.Run("Sleep timer", () =>
             {

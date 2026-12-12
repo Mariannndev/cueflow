@@ -7,7 +7,7 @@ namespace Cueflow.Core;
 
 /// <summary>
 /// One place that guarantees cleanup runs exactly once, whatever ends the process:
-/// normal exit, Windows logoff/shutdown (WM_QUERYENDSESSION / WM_ENDSESSION via SystemEvents),
+/// normal exit, Windows logoff/shutdown (WM_ENDSESSION via SystemEvents),
 /// unhandled managed exceptions, or a native crash (SetUnhandledExceptionFilter).
 /// Later modules register here, e.g. the DSP module restores every app's session volume.
 /// </summary>
@@ -36,8 +36,8 @@ internal static class ShutdownGuard
         Application.ApplicationExit += (_, _) => RunCleanup("ApplicationExit");
         AppDomain.CurrentDomain.ProcessExit += (_, _) => RunCleanup("ProcessExit");
 
-        // SystemEvents turns WM_QUERYENDSESSION / WM_ENDSESSION into these events.
-        SystemEvents.SessionEnding += (_, e) => RunCleanup($"SessionEnding ({e.Reason})");
+        // Only when the session really ends (WM_ENDSESSION): "ending" (WM_QUERYENDSESSION) is a question that another
+        // app or the owner can still answer with "no", and a cleanup run then would leave this app half shut down.
         SystemEvents.SessionEnded += (_, e) => RunCleanup($"SessionEnded ({e.Reason})");
 
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);

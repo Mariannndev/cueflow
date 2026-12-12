@@ -9,10 +9,11 @@ namespace Cueflow.Update;
 internal sealed record UpdateInfo(Version Version, string Tag, string Notes, string AssetName, string AssetUrl, string? Sha256, string? Sha256Url, string PageUrl);
 
 /// <summary>
-/// Updates from GitHub Releases: checks <c>/repos/{owner}/{repo}/releases</c>, picks the
-/// <c>Cueflow-*-win-x64.zip</c> asset, downloads it, verifies its SHA-256 (the asset digest GitHub reports, or a
-/// <c>.sha256</c> file next to it; no hash, no install), unpacks it, and lets the new exe swap the files after
-/// this process has exited (<c>--apply-update</c>), then restarts. Anything that fails leaves the old version running.
+/// Updates from GitHub Releases: checks <c>/repos/{owner}/{repo}/releases</c>, picks the package of the same kind
+/// as the running copy (the one-file <c>Cueflow-*-win-x64.exe</c>, or the <c>Cueflow-*-win-x64.zip</c> for a folder of
+/// files), downloads it, verifies its SHA-256 (the asset digest GitHub reports, or a <c>.sha256</c> file next to it;
+/// no hash, no install), and lets the new exe swap the files after this process has exited (<c>--apply-update</c>),
+/// then restarts. Anything that fails leaves the old version running.
 /// </summary>
 internal sealed class Updater : IDisposable
 {
@@ -29,6 +30,9 @@ internal sealed class Updater : IDisposable
     public event EventHandler? Changed;
 
     private static string UpdatesFolder => Core.AppFolders.In("updates");
+
+    /// <summary>Running as the one-file exe (the release download): no Cueflow.dll next to it, unlike a folder install.</summary>
+    private static bool OneFile => !File.Exists(Path.Combine(AppContext.BaseDirectory, "Cueflow.dll"));
 
     /// <summary>First check 90 s after start (never on the boot path), then daily.</summary>
     public void Start()
@@ -113,11 +117,14 @@ internal sealed class Updater : IDisposable
     {
         JsonElement? zip = null;
         string? shaUrl = null;
+        // The same kind as what runs: a one-file exe is replaced by the new one-file exe (it needs no .NET installed),
+        // a folder of files by the zip.
+        var kind = OneFile ? ".exe" : ".zip";
         var assets = rel.GetProperty("assets").EnumerateArray().ToList();
         foreach (var a in assets)
         {
             var name = a.GetProperty("name").GetString() ?? "";
-            if (!name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) continue;
+            if (!name.EndsWith(kind, StringComparison.OrdinalIgnoreCase)) continue;
             bool preferred = name.Contains("win", StringComparison.OrdinalIgnoreCase) && name.Contains("x64", StringComparison.OrdinalIgnoreCase);
             if (zip is null || preferred) zip = a;
         }
@@ -164,7 +171,7 @@ internal sealed class Updater : IDisposable
             var dir = Path.Combine(UpdatesFolder, info.Tag);
             if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
             Directory.CreateDirectory(dir);
-            var zipPath = Path.Combine(dir, info.AssetName);
+            var packagePath = Path.Combine(dir, info.AssetName);
 
             using var http = Http(TimeSpan.FromMinutes(10));
             var expected = info.Sha256;
@@ -177,7 +184,7 @@ internal sealed class Updater : IDisposable
                 resp.EnsureSuccessStatusCode();
                 long total = resp.Content.Headers.ContentLength ?? 0, done = 0;
                 await using var src = await resp.Content.ReadAsStreamAsync();
-                await using var dst = File.Create(zipPath);
+                await using var dst = File.Create(packagePath);
                 var buf = new byte[81920];
                 int n;
                 while ((n = await src.ReadAsync(buf)) > 0)
@@ -190,23 +197,39 @@ internal sealed class Updater : IDisposable
 
             SetStatus("update.verifying");
             string actual;
-            await using (var f = File.OpenRead(zipPath)) actual = Convert.ToHexString(await SHA256.HashDataAsync(f));
+            await using (var f = File.OpenRead(packagePath)) actual = Convert.ToHexString(await SHA256.HashDataAsync(f));
             if (!actual.Equals(expected, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException($"SHA-256 mismatch ({actual[..12]}… ≠ {expected[..Math.Min(12, expected.Length)]}…)");
 
             var staging = Path.Combine(dir, "files");
-            ZipFile.ExtractToDirectory(zipPath, staging);
-            // Packages may hold a top folder; find the exe.
-            var exe = Directory.EnumerateFiles(staging, "Cueflow.exe", SearchOption.AllDirectories).FirstOrDefault()
-                ?? throw new InvalidOperationException("Cueflow.exe not found in the package");
-            var root = Path.GetDirectoryName(exe)!;
+            string exe, root, installDir, startName;
+            if (info.AssetName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            {
+                // The new exe takes the place and the name of the running one, so shortcuts and autostart still find it.
+                var running = Environment.ProcessPath ?? throw new InvalidOperationException("the running exe is unknown");
+                installDir = Path.GetDirectoryName(running)!;
+                startName = Path.GetFileName(running);
+                Directory.CreateDirectory(staging);
+                exe = Path.Combine(staging, startName);
+                File.Move(packagePath, exe);
+                root = staging;
+            }
+            else
+            {
+                ZipFile.ExtractToDirectory(packagePath, staging);
+                // Packages may hold a top folder; find the exe.
+                exe = Directory.EnumerateFiles(staging, "Cueflow.exe", SearchOption.AllDirectories).FirstOrDefault()
+                    ?? throw new InvalidOperationException("Cueflow.exe not found in the package");
+                root = Path.GetDirectoryName(exe)!;
+                installDir = AppContext.BaseDirectory.TrimEnd('\\');
+                startName = "Cueflow.exe";
+            }
 
-            var installDir = AppContext.BaseDirectory.TrimEnd('\\');
             var psi = new ProcessStartInfo(exe)
             {
                 UseShellExecute = true,
                 WorkingDirectory = root,
-                ArgumentList = { "--apply-update", root, installDir, Environment.ProcessId.ToString() },
+                ArgumentList = { "--apply-update", root, installDir, Environment.ProcessId.ToString(), startName },
             };
             // Installed under Program Files: Windows asks for permission (UAC) to replace the files.
             if (!CanWrite(installDir)) psi.Verb = "runas";
@@ -247,11 +270,13 @@ internal sealed class Updater : IDisposable
     // ---------- the new exe's side ----------
 
     /// <summary>
-    /// Cueflow.exe --apply-update &lt;from&gt; &lt;to&gt; &lt;pid&gt;: waits for the old process, copies the new files over
-    /// (the replaced ones go to a backup and come back if anything fails), starts the updated app.
+    /// Cueflow.exe --apply-update &lt;from&gt; &lt;to&gt; &lt;pid&gt; [exe name]: waits for the old process, copies the new files
+    /// over (the replaced ones go to a backup and come back if anything fails), starts the updated app.
     /// </summary>
-    public static int Apply(string from, string to, int pid)
+    public static int Apply(string from, string to, int pid, string start = "Cueflow.exe")
     {
+        // Only a plain exe name in the folder that was updated is started.
+        if (Path.GetFileName(start) != start || !start.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) start = "Cueflow.exe";
         var log = Path.Combine(UpdatesFolder, "apply.log");
         void Write(string s) { try { File.AppendAllText(log, $"{DateTime.Now:O} {s}{Environment.NewLine}"); } catch { } }
         Write($"apply {from} → {to} (waiting for {pid})");
@@ -291,7 +316,7 @@ internal sealed class Updater : IDisposable
                 catch { }
             }
         }
-        try { Process.Start(new ProcessStartInfo(Path.Combine(to, "Cueflow.exe")) { UseShellExecute = true, WorkingDirectory = to, ArgumentList = { "--updated" } }); }
+        try { Process.Start(new ProcessStartInfo(Path.Combine(to, start)) { UseShellExecute = true, WorkingDirectory = to, ArgumentList = { "--updated" } }); }
         catch (Exception ex) { Write($"restart failed: {ex.Message}"); }
         return 0;
     }

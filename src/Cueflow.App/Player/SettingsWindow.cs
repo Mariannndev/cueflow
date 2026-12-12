@@ -387,10 +387,21 @@ internal sealed partial class SettingsWindow : Window
             if (_config.Current.Spotify.ClientId is null) { status.Text = Loc.T("settings.spotify.needId"); return; }
             connect.IsEnabled = false;
             status.Text = Loc.T("settings.spotify.waiting");
-            var ok = await _spotify.ConnectAsync();
-            connect.IsEnabled = true;
-            Update();
-            if (!ok) status.Text = Loc.T("spotify.authFailed");
+            bool ok = false;
+            try
+            {
+                ok = await _spotify.ConnectAsync();
+            }
+            catch (Exception ex)
+            {
+                Log.Warn($"Spotify connect: {ex.Message}");
+            }
+            finally
+            {
+                connect.IsEnabled = true;
+                Update();
+                if (!ok) status.Text = Loc.T("spotify.authFailed");
+            }
         };
         Update();
 

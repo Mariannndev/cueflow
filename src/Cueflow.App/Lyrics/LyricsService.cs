@@ -30,10 +30,13 @@ internal sealed class LyricsService
 {
     private static readonly HttpClient Http = CreateHttp();
     private static readonly TimeSpan MissRetry = TimeSpan.FromDays(2);
+    private static readonly TimeSpan FailRetry = TimeSpan.FromMinutes(10);
 
     private readonly AppDatabase _db;
     private readonly object _capturedGate = new();
     private readonly List<(DateTime At, string Site, LyricsDoc Doc)> _captured = new();
+    private readonly object _failedGate = new();
+    private readonly Dictionary<string, DateTime> _failedAt = new();
 
     public LyricsService(AppDatabase db) => _db = db;
 
@@ -135,6 +138,7 @@ internal sealed class LyricsService
         var key = q.Key;
 
         var cached = _db.GetLyrics(key);
+        LyricsDoc? stalePlain = null;
         if (cached is not null && !OldMiss(cached.Source) && cached.Source != Unasked && (cached.Source != Miss || DateTime.UtcNow - cached.Fetched < MissRetry))
         {
             if (cached.Source == Miss) return LyricsDoc.Empty;
@@ -142,20 +146,27 @@ internal sealed class LyricsService
             if (cached.Source == "instrumental") doc = doc with { Instrumental = true };
             // A plain-text hit is retried for synced lyrics occasionally (LRCLIB grows every day).
             if (cached.Chosen || doc.Synced || DateTime.UtcNow - cached.Fetched < MissRetry) return doc;
+            stalePlain = doc;
         }
 
+        lock (_failedGate)
+            if (_failedAt.TryGetValue(key, out var at) && DateTime.UtcNow - at < FailRetry)
+                return stalePlain ?? LyricsDoc.Empty;
+
         LyricsDoc? plain = null;
+        bool anyFailed = false;
         foreach (var source in Sources(q))
         {
             ct.ThrowIfCancellationRequested();
             if (plain is not null && source == _lastResort) break; // words are there already; Genius only fills a gap
             LyricsDoc? doc;
             try { doc = await source(ct); }
-            catch (OperationCanceledException) { throw; }
-            catch (Exception ex) { Log.Warn($"Lyrics source failed: {ex.Message}"); continue; }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (Exception ex) { anyFailed = true; Log.Warn($"Lyrics source failed: {ex.Message}"); continue; }
             if (doc is null) continue;
             if (doc.Instrumental)
             {
+                ClearFailed(key);
                 _db.PutLyrics(key, "instrumental", doc.SourceId, false, "", false);
                 return doc;
             }
@@ -174,6 +185,14 @@ internal sealed class LyricsService
             Save(key, plain, chosen: false);
             return plain;
         }
+        ct.ThrowIfCancellationRequested();
+        if (anyFailed)
+        {
+            // Keep a short in-memory delay after a failure; never persist a 2-day miss when a source could not answer.
+            lock (_failedGate) _failedAt[key] = DateTime.UtcNow;
+            return stalePlain ?? LyricsDoc.Empty;
+        }
+        ClearFailed(key);
         _db.PutLyrics(key, Miss, null, false, "", false);
         return LyricsDoc.Empty;
     }
@@ -185,10 +204,22 @@ internal sealed class LyricsService
     public void Remember(LyricsQuery q, LyricsDoc doc) => Save(q.Key, doc, chosen: false);
 
     /// <summary>Forget the cached version (next lookup goes to the network again).</summary>
-    public void Forget(LyricsQuery q) => _db.DeleteLyrics(q.Key);
+    public void Forget(LyricsQuery q)
+    {
+        ClearFailed(q.Key);
+        _db.DeleteLyrics(q.Key);
+    }
 
-    private void Save(string key, LyricsDoc doc, bool chosen) =>
+    private void ClearFailed(string key)
+    {
+        lock (_failedGate) _failedAt.Remove(key);
+    }
+
+    private void Save(string key, LyricsDoc doc, bool chosen)
+    {
+        ClearFailed(key);
         _db.PutLyrics(key, doc.Source, doc.SourceId, doc.Synced, doc.ToText(), chosen);
+    }
 
     private IEnumerable<Func<CancellationToken, Task<LyricsDoc?>>> Sources(LyricsQuery q)
     {
@@ -301,9 +332,18 @@ internal sealed class LyricsService
     /// <summary>Called with the raw JSON the extension captured. Extracts timed lines, whatever the shape.</summary>
     public LyricsDoc? AddCaptured(string site, JsonNode payload)
     {
-        var lines = new List<LyricLine>();
-        Walk(payload, lines);
-        if (lines.Count < 3) return null;
+        var raw = new List<(string Key, double Time, string Text)>();
+        Walk(payload, raw);
+        if (raw.Count < 3) return null;
+        // Pick the time unit once for the whole list so early millisecond lines are not treated as seconds.
+        bool ms = raw.Any(r => r.Key.EndsWith("ms", StringComparison.OrdinalIgnoreCase) || r.Time > 3600);
+        var lines = new List<LyricLine>(raw.Count);
+        foreach (var (_, t, text) in raw)
+        {
+            var ts = ms ? TimeSpan.FromMilliseconds(t) : TimeSpan.FromSeconds(t);
+            var (main, adlibs) = Lrc.SplitAdlibs(text.Trim());
+            lines.Add(new LyricLine(ts, main, adlibs));
+        }
         lines.Sort((a, b) => a.Time.CompareTo(b.Time));
         var doc = new LyricsDoc(lines, true, site == "amazon" ? "Amazon Music" : site);
         lock (_capturedGate)
@@ -328,7 +368,7 @@ internal sealed class LyricsService
     private static readonly string[] TimeKeys = { "startTime", "start", "startTimeMs", "time", "timestamp", "begin", "offset" };
     private static readonly string[] TextKeys = { "text", "line", "words", "lyric", "content" };
 
-    private static void Walk(JsonNode? node, List<LyricLine> into)
+    private static void Walk(JsonNode? node, List<(string Key, double Time, string Text)> into)
     {
         switch (node)
         {
@@ -336,18 +376,16 @@ internal sealed class LyricsService
                 foreach (var item in arr) Walk(item, into);
                 break;
             case JsonObject obj:
+                string? timeKey = null;
                 double? time = null;
                 string? text = null;
                 foreach (var k in TimeKeys)
-                    if (obj[k] is JsonValue v && v.TryGetValue<double>(out var d)) { time = d; break; }
+                    if (obj[k] is JsonValue v && v.TryGetValue<double>(out var d)) { timeKey = k; time = d; break; }
                 foreach (var k in TextKeys)
                     if (obj[k] is JsonValue v && v.TryGetValue<string>(out var s)) { text = s; break; }
                 if (time is double t && text is not null)
                 {
-                    // Milliseconds unless the numbers are clearly seconds.
-                    var ts = t > 36000 ? TimeSpan.FromMilliseconds(t) : TimeSpan.FromSeconds(t);
-                    var (main, adlibs) = Lrc.SplitAdlibs(text.Trim());
-                    into.Add(new LyricLine(ts, main, adlibs));
+                    into.Add((timeKey!, t, text));
                     return;
                 }
                 foreach (var (_, child) in obj) Walk(child, into);
@@ -464,20 +502,21 @@ internal sealed class LyricsService
         if (ReadPage is not null) body = await ReadAsync(address, ReadJsonBody, ct);
         else
         {
-            if (_geniusRefused) return new();
+            if (_geniusRefused) throw new HttpRequestException("Genius search refused");
             using var resp = await Http.GetAsync(address, ct);
             if (!resp.IsSuccessStatusCode)
             {
-                Log.Warn($"Genius search: HTTP {(int)resp.StatusCode}");
                 if ((int)resp.StatusCode is 401 or 403) _geniusRefused = true; // not asked again until the next start
-                return new();
+                throw new HttpRequestException($"Genius search: HTTP {(int)resp.StatusCode}");
             }
             body = await resp.Content.ReadAsStringAsync(ct);
         }
-        if (body is null) return new();
+        if (body is null) throw new HttpRequestException("Genius search returned no response");
         var root = JsonNode.Parse(body);
+        if (root?["response"]?["sections"] is not JsonArray sections)
+            throw new HttpRequestException("Genius search returned unexpected response");
         var list = new List<GeniusHit>();
-        foreach (var section in root?["response"]?["sections"] as JsonArray ?? new JsonArray())
+        foreach (var section in sections)
         foreach (var hit in section?["hits"] as JsonArray ?? new JsonArray())
         {
             var r = hit?["result"];
@@ -488,10 +527,14 @@ internal sealed class LyricsService
         return list;
     }
 
-    private async Task<LyricsDoc?> GeniusPageAsync(GeniusHit hit, CancellationToken ct)
+    private async Task<LyricsDoc?> GeniusPageAsync(GeniusHit hit, CancellationToken ct, bool throwOnNoPage = false)
     {
         var html = ReadPage is not null ? await ReadAsync(hit.Url, ReadLyricsHtml, ct) : await Http.GetStringAsync(hit.Url, ct);
-        if (html is null) return null;
+        if (html is null)
+        {
+            if (throwOnNoPage) throw new HttpRequestException($"Genius page did not load: {hit.Url}");
+            return null;
+        }
         // (read from the page's own lyrics blocks)
         var text = GeniusHtml.ExtractLyrics(html);
         return string.IsNullOrWhiteSpace(text) ? null : Lrc.ParsePlain(text, "Genius", hit.Url) with { Title = hit.Title, Artist = hit.Artist };
@@ -526,7 +569,7 @@ internal sealed class LyricsService
             Log.Info($"Genius: no fit for '{artist} - {title}' among: " + string.Join("; ", seen.Select(h => $"{h.Artist} - {h.Title}").Distinct().Take(8)));
             return null;
         }
-        var doc = await GeniusPageAsync(hit, ct);
+        var doc = await GeniusPageAsync(hit, ct, throwOnNoPage: true);
         Log.Info($"Genius: {(doc is null ? "no words on" : "words from")} {hit.Url}");
         return doc;
     }

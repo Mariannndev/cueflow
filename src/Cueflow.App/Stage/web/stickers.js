@@ -61,10 +61,21 @@ const Stickers = (() => {
     img.style.opacity = s.opacity ?? 1;
     img.style.borderRadius = (s.round || 0) + '%';
   }
+  const moved = (s) => ({ cmd: 'stickerMove', i: s.i, x: s.x, y: s.y, size: s.size, angle: s.angle,
+    outline: s.outline || '', outlineWidth: s.outlineWidth || 4, shadow: s.shadow !== false, flip: !!s.flip, opacity: s.opacity ?? 1, round: s.round || 0 });
   function save(s) {
-    clearTimeout(saving[s.i]);
-    saving[s.i] = setTimeout(() => post({ cmd: 'stickerMove', i: s.i, x: s.x, y: s.y, size: s.size, angle: s.angle,
-      outline: s.outline || '', outlineWidth: s.outlineWidth || 4, shadow: s.shadow !== false, flip: !!s.flip, opacity: s.opacity ?? 1, round: s.round || 0 }), 350);
+    clearTimeout(saving[s.i]?.t);
+    saving[s.i] = { s, t: setTimeout(() => { delete saving[s.i]; post(moved(s)); }, 350) };
+  }
+  // A sticker goes by its place in the list, and a removal moves the ones after it up: changes still waiting are sent
+  // first (they name the places as they are now), and the removed sticker's own change is dropped.
+  function remove(s) {
+    for (const [i, wait] of Object.entries(saving)) {
+      clearTimeout(wait.t);
+      if (+i !== s.i) post(moved(wait.s));
+    }
+    saving = {};
+    post({ cmd: 'stickerRemove', i: s.i });
   }
   const centre = (box) => { const r = box.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
 
@@ -177,7 +188,7 @@ const Stickers = (() => {
     acts.append(
       pill(W.stickerFlip, 'i-flip', () => { s.flip = !s.flip; redo(); }),
       pill(W.stickerStraight, 'i-rotate', () => { s.angle = 0; redo(); placePanel(); }),
-      pill(W.stickerRemove, 'i-trash', () => { const box = picked; pick(null); box.remove(); post({ cmd: 'stickerRemove', i: s.i }); }));
+      pill(W.stickerRemove, 'i-trash', () => { const box = picked; pick(null); box.remove(); remove(s); }));
     panel.setAttribute('aria-label', W.stickerEdit);
     panel.replaceChildren(...rows, acts);
     placePanel();
@@ -186,7 +197,7 @@ const Stickers = (() => {
   addEventListener('keydown', (e) => {
     if (!picked) return;
     if (e.key === 'Escape') pick(null);
-    if (e.key === 'Delete' && !e.target.closest('input, textarea')) { const s = picked.s, box = picked; pick(null); box.remove(); post({ cmd: 'stickerRemove', i: s.i }); }
+    if (e.key === 'Delete' && !e.target.closest('input, textarea')) { const s = picked.s, box = picked; pick(null); box.remove(); remove(s); }
   });
   addEventListener('resize', placePanel);
   document.addEventListener('stage-stickers', (e) => { items = e.detail.items || []; render(); });

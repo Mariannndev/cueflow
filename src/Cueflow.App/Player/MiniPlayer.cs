@@ -687,7 +687,7 @@ internal sealed class MiniPlayer : Window
     internal Popup VolumePopup => _volumePopup;
     internal FrameworkElement VolumePopupSurface => _volumePopupRoot;
 
-    public event Action? PlayPause, Next, Previous, StageRequested, SourceRequested, MenuRequested, Moved;
+    public event Action? PlayPause, Next, Previous, StageRequested, SourceRequested, MenuRequested, Moved, HideRequested;
     public event Action<TimeSpan>? Seek;
     public event Action<double>? VolumeChanged;
     public event Action<bool>? LikeChanged;
@@ -1003,6 +1003,20 @@ internal sealed class MiniPlayer : Window
     {
         base.OnSourceInitialized(e);
         Topmost = _topmostMode;
+    }
+
+    /// <summary>Set when the app closes: only then does the window really close.</summary>
+    public bool ClosingForGood { get; set; }
+
+    // Alt+F4 or "Close" from the taskbar hides the bar like its own menu does: a closed window could never be shown again.
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        if (!ClosingForGood)
+        {
+            e.Cancel = true;
+            HideRequested?.Invoke();
+        }
+        base.OnClosing(e);
     }
 
     protected override void OnClosed(EventArgs e)

@@ -56,6 +56,7 @@ internal sealed class MiniController : IDisposable
         _bar.StageRequested += () => StageRequested?.Invoke(null);
         _bar.SourceRequested += () => PlatformsMenu().IsOpen = true;
         _bar.MenuRequested += () => MainMenu().IsOpen = true;
+        _bar.HideRequested += () => HideRequested?.Invoke();
         _bar.Moved += SavePlace;
         _bar.PinChanged += on => { _config.Current.Mini.OnTop = on; _config.Save(); _config.RaiseChanged(); };
         _media.Changed += OnMediaChanged;
@@ -215,7 +216,8 @@ internal sealed class MiniController : IDisposable
         if (_lyrics.Query is not null)
         {
             Add("lyrics.timing", () => new LyricsTimingWindow(_lyrics).Show());
-            Add("lyrics.other", () => new OtherLyricsWindow(_lyrics).Show());
+            // The song may have ended while the menu was open: nothing to look for then.
+            Add("lyrics.other", () => { if (_lyrics.Query is not null) new OtherLyricsWindow(_lyrics).Show(); });
         }
         menu.Items.Add(new Separator());
         Add("mini.addMusic", () => _ = AddFolder());
@@ -288,6 +290,7 @@ internal sealed class MiniController : IDisposable
     {
         _media.Changed -= OnMediaChanged;
         _tick.Stop();
+        _bar.ClosingForGood = true;
         _bar.Close();
     }
 }
