@@ -48,12 +48,23 @@ internal sealed class OwnPlaylists
         return p;
     }
 
-    public void Delete(OwnPlaylist p)
+    /// <summary>Takes the playlist out of the list and says where it stood; its picture stays until <see cref="Forget"/>.</summary>
+    public int Delete(OwnPlaylist p)
     {
+        int at = _all.IndexOf(p);
         _all.Remove(p);
-        DropPicture(p);
+        Save();
+        return at;
+    }
+
+    public void Restore(OwnPlaylist p, int at)
+    {
+        if (_all.Contains(p)) return;
+        _all.Insert(Math.Clamp(at, 0, _all.Count), p);
         Save();
     }
+
+    public static void Forget(OwnPlaylist p) => DropPicture(p);
 
     /// <summary>The owner's own picture (JPEG or PNG bytes).</summary>
     public void SetPicture(OwnPlaylist p, byte[] image)

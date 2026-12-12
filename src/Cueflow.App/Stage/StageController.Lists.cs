@@ -15,6 +15,20 @@ internal sealed partial class StageController
 
     private readonly OwnPlaylists _own = new();
 
+    // A deleted playlist can be brought back while its notice is up; its picture goes only after that.
+    private (OwnPlaylist List, int At)? _deleted;
+
+    private async Task ForgetDeletedLaterAsync(OwnPlaylist p)
+    {
+        await Task.Delay(TimeSpan.FromSeconds(12));
+        _ = _ui.BeginInvoke(() =>
+        {
+            if (_deleted?.List != p) return;
+            _deleted = null;
+            OwnPlaylists.Forget(p);
+        });
+    }
+
     private void OnListCommand(string cmd, JsonObject m, Func<string, string?> text, Func<string, int> number)
     {
         bool flag = m["on"] is JsonValue v && v.TryGetValue<bool>(out var b) && b;
@@ -85,8 +99,15 @@ internal sealed partial class StageController
                 SendPlaylists();
                 break;
             case "plDelete" when _own.Find(text("id")) is { } deleted:
-                _own.Delete(deleted);
+                _deleted = (deleted, _own.Delete(deleted));
                 _listTracks.Remove(OwnPrefix + deleted.Id);
+                SendPlaylists();
+                Notice(Loc.T("playlist.deleted", deleted.Name), "plUndelete");
+                _ = ForgetDeletedLaterAsync(deleted);
+                break;
+            case "plUndelete" when _deleted is { } back:
+                _deleted = null;
+                _own.Restore(back.List, back.At);
                 SendPlaylists();
                 break;
             case "plAdd" when _own.Find(text("id")) is { } target:

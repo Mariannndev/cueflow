@@ -563,13 +563,13 @@ const Own = (() => {
     }
     close();
   };
-  let sure = 0;
-  $('#pldelete').onclick = (e) => { // asks once more
-    const b = e.currentTarget;
-    if (performance.now() - sure > 4000) { sure = performance.now(); b.textContent = W.sure; setTimeout(() => { b.textContent = W.remove; }, 4000); return; }
-    sure = 0;
-    b.textContent = W.remove;
-    if (host) post({ cmd: 'plDelete', id: editing.id }); else set(all.filter((p) => p !== editing));
+  $('#pldelete').onclick = () => { // at once: the notice offers "Undo"
+    if (host) post({ cmd: 'plDelete', id: editing.id });
+    else {
+      const gone = editing, at = all.indexOf(gone);
+      set(all.filter((p) => p !== gone));
+      toast(`${W.deleted} ${gone.title}`, () => { const back = [...all]; back.splice(at, 0, gone); set(back); });
+    }
     close();
     Library.back();
   };

@@ -466,7 +466,9 @@ internal sealed partial class StageController : IDisposable
 
     private void OnLyricsChanged(object? sender, EventArgs e) { if (_pageReady) PushLyrics(); }
 
-    private void Notice(string text) => _ui.BeginInvoke(() => _window?.Send(new JsonObject { ["type"] = "notice", ["text"] = text }));
+    private void Notice(string text) => Notice(text, null);
+
+    private void Notice(string text, string? undo) => _ui.BeginInvoke(() => _window?.Send(new JsonObject { ["type"] = "notice", ["text"] = text, ["undo"] = undo }));
 
     // ---------- queue ----------
 
@@ -712,6 +714,15 @@ internal sealed partial class StageController : IDisposable
     private async Task SearchAsync(string query, int gen)
     {
         _resultsGen = gen;
+        if (await LinkTrackAsync(query) is { } linked)
+        {
+            if (gen != _resultsGen) return;
+            _wordHits = new();
+            _results = new[] { linked };
+            await SendResultsAsync(gen, done: true);
+            return;
+        }
+        if (gen != _resultsGen) return;
         _wordHits = await Task.Run(() => FindByWords(query)); // reads every cached text: not on the window's thread
         if (gen != _resultsGen) return;
         await _catalogs.Search.SearchAsync(query, (found, done) =>

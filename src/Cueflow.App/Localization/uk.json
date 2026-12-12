@@ -305,6 +305,7 @@
   "queue.mixed": "Змішана черга",
   "queue.added": "Додано в чергу: {0}",
   "queue.addedNext": "Грає наступним: {0}",
+  "playlist.deleted": "Плейлист «{0}» видалено",
   "queue.undone": "Прибрано з черги: {0}",
   "queue.playNextAdded": "Гратиме наступним: {0}",
   "queue.skipped": "Пропущено (не вдалося запустити): {0}",
