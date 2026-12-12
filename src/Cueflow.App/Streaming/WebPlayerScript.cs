@@ -11,6 +11,16 @@ namespace Cueflow.Streaming;
 internal static class WebPlayerScript
 {
     public const string Source = """
+// No frame of a hosted player may open the microphone: the permission given for a moment to pick the
+// output device must not reach it.
+(() => {
+  const refuse = () => Promise.reject(new DOMException('Not allowed', 'NotAllowedError'));
+  try {
+    if (navigator.mediaDevices) Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { value: refuse, configurable: false, writable: false });
+    for (const k of ['getUserMedia', 'webkitGetUserMedia'])
+      if (k in navigator) Object.defineProperty(navigator, k, { value: (_c, _ok, err) => err?.(new DOMException('Not allowed', 'NotAllowedError')), configurable: false, writable: false });
+  } catch { }
+})();
 (() => {
   'use strict';
   if (window.__cueflowWebPlayer || window.top !== window || !window.chrome || !window.chrome.webview) return;
@@ -155,7 +165,7 @@ internal static class WebPlayerScript
       post({ type: 'drm', event: 'encrypted' });
     }, { passive: true });
     el.addEventListener('ratechange', () => rate(el), { passive: true });
-    for (const ev of ['loadedmetadata', 'playing']) el.addEventListener(ev, () => { rate(el); hook(el); }, { passive: true });
+    for (const ev of ['loadedmetadata', 'playing']) el.addEventListener(ev, () => { rate(el); hook(el); wantSink(); }, { passive: true });
     el.addEventListener('error', () => {
       const e = el.error;
       post({ type: 'mediaError', code: e ? e.code : 0, message: e ? e.message || '' : '' });
@@ -287,6 +297,33 @@ internal static class WebPlayerScript
     }
   };
 
+  // ---------- output device ----------
+  // The host picks the device by its Windows name; the page knows it only while it may see the devices.
+  let sinkLabel = '', sinkId = '', sinkAsked = 0;
+  const sinkTargets = () => [...new Set([...played, ...$$('audio, video')])].filter(e => typeof e.setSinkId === 'function');
+  const sinkOk = () => sinkTargets().every(e => (e.sinkId || '') === sinkId) && (!ac || typeof ac.setSinkId !== 'function' || (typeof ac.sinkId === 'string' ? ac.sinkId : '') === sinkId);
+  const wantSink = () => {
+    if (!sinkLabel || sinkOk() || Date.now() - sinkAsked < 3000) return;
+    sinkAsked = Date.now();
+    post({ type: 'sink', need: true });
+  };
+  const setSink = async (label, id) => {
+    sinkLabel = label || '';
+    let ok = true;
+    try {
+      if (sinkLabel) {
+        const outs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audiooutput' && d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications');
+        const hit = outs.find(d => d.label === sinkLabel) || outs.find(d => d.label.toLowerCase() === sinkLabel.toLowerCase());
+        sinkId = hit ? hit.deviceId : '';
+        ok = !!hit;
+      } else sinkId = '';
+      await Promise.all(sinkTargets().filter(e => (e.sinkId || '') !== sinkId).map(e => e.setSinkId(sinkId).catch(() => { ok = false; })));
+      if (ac && typeof ac.setSinkId === 'function') await ac.setSinkId(sinkId).catch(() => { ok = false; });
+    } catch { ok = false; }
+    post({ type: 'sinkDone', id, ok });
+  };
+  try { navigator.mediaDevices?.addEventListener('devicechange', () => { sinkAsked = 0; wantSink(); }); } catch { }
+
   // ---------- Amazon Music: synced lyrics responses ----------
   if (SITE.id === 'amazon') {
     const nativeFetch = window.fetch;
@@ -395,6 +432,10 @@ internal static class WebPlayerScript
       case 'fx':
         fx = cmd.value;
         applyFx();
+        wantSink();
+        break;
+      case 'sink':
+        setSink(cmd.value?.label, cmd.value?.id);
         break;
       case 'volume': {
         // Glide to the new volume over ~150 ms: the steps of Cueflow's fades are not heard as jumps.

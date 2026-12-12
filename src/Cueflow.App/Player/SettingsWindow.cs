@@ -253,11 +253,34 @@ internal sealed partial class SettingsWindow : Window
         var fade = StageStyle.SliderRow(Loc.T("sound.fadeSeconds"), 1, 12, c.Sound.FadeSeconds, v => Loc.T("sound.seconds", v.ToString("0")), v => { _config.Current.Sound.FadeSeconds = Math.Round(v); Changed(rebuild: false); }).Row;
         fade.Visibility = c.Sound.Fade ? Visibility.Visible : Visibility.Collapsed;
         root.Children.Add(StageStyle.RowsCard(
+            DeviceRow(),
             StageStyle.ToggleRow(Loc.T("sound.level"), c.Sound.Level, v => { _config.Current.Sound.Level = v; Changed(rebuild: false); }),
             StageStyle.ToggleRow(Loc.T("sound.fade"), c.Sound.Fade, v => { _config.Current.Sound.Fade = v; fade.Visibility = v ? Visibility.Visible : Visibility.Collapsed; Changed(rebuild: false); }),
             fade,
             StageStyle.ToggleRow(Loc.T("general.lockScreen"), c.LockScreenPlayer, v => { _config.Current.LockScreenPlayer = v; Changed(rebuild: false); }),
             StageStyle.ToggleRow(Loc.T("general.lockScreenArt"), c.LockScreenArt, v => { _config.Current.LockScreenArt = v; Changed(rebuild: false); })));
+    }
+
+    /// <summary>Where Cueflow plays: the Windows default or one of the active output devices.</summary>
+    private UIElement DeviceRow()
+    {
+        var box = new ComboBox { MinWidth = 220, MaxWidth = 320 };
+        var devices = new List<(string? Id, string? Name)> { (null, null) };
+        try { devices.AddRange(Audio.LoopbackAnalyzer.ListOutputDevices().Select(d => ((string?)d.Id, (string?)d.Name))); }
+        catch (Exception ex) { Log.Warn($"Output devices: {ex.Message}"); }
+        var s = _config.Current.Sound;
+        if (s.DeviceId is { } saved && devices.All(d => d.Id != saved)) devices.Add((saved, s.DeviceName + " · " + Loc.T("sound.deviceAway")));
+        foreach (var d in devices) box.Items.Add(d.Id is null ? Loc.T("sound.deviceDefault") : d.Name);
+        box.SelectedIndex = Math.Max(0, devices.FindIndex(d => d.Id == s.DeviceId));
+        box.SelectionChanged += (_, _) =>
+        {
+            if (box.SelectedIndex < 0) return;
+            var (id, name) = devices[box.SelectedIndex];
+            _config.Current.Sound.DeviceId = id;
+            if (id is null || !name!.EndsWith(Loc.T("sound.deviceAway"))) _config.Current.Sound.DeviceName = name;
+            Changed(rebuild: false);
+        };
+        return StageStyle.Row(Loc.T("sound.device"), box, Loc.T("sound.deviceNote"));
     }
 
     private void BuildPerformance(StackPanel root)

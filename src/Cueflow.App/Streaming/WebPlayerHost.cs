@@ -282,6 +282,9 @@ internal sealed class WebPlayerHost : IDisposable
     }
 
     /// <summary>The service's player, created and pointed at its home page (or <paramref name="url"/>) if needed.</summary>
+    /// <summary>Which device the players' sound goes to.</summary>
+    public WebPlayerSink Sink { get; } = new();
+
     public Task<WebPlayerSession?> EnsureAsync(StreamingService s, string? url = null)
     {
         if (_sessions.TryGetValue(s.Id, out var existing))
@@ -306,6 +309,7 @@ internal sealed class WebPlayerHost : IDisposable
             web.IsMuted = Muted;
             await web.AddScriptToExecuteOnDocumentCreatedAsync(WebPlayerScript.Source);
             web.WebMessageReceived += (_, e) => OnMessage(session, e.WebMessageAsJson);
+            Sink.Watch(session);
             web.NewWindowRequested += (_, e) =>
             {
                 // Sign-in popups (Apple ID, Google, Amazon) are needed while the owner sees the page; hidden pages get none.

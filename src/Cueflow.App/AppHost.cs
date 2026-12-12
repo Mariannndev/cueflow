@@ -455,6 +455,8 @@ internal sealed class AppHost : ApplicationContext
     {
         if (_shaper is null) return;
         var s = _config.Current.Sound;
+        _media.Local.DeviceId = s.DeviceId;
+        _media.Web?.SetOutput(s.DeviceId is null ? null : s.DeviceName);
         _shaper.Level = s.Level;
         _shaper.FadeSeconds = s.Fade ? Math.Clamp(s.FadeSeconds, 1, 12) : 0;
         _shaper.Refresh();

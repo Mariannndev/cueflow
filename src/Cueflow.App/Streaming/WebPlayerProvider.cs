@@ -30,6 +30,9 @@ internal sealed class WebPlayerProvider : IMediaProvider
 
     public WebPlayerHost Host => _host;
 
+    /// <summary>The device the players' sound goes to, by its Windows name; null = the Windows default.</summary>
+    public void SetOutput(string? device) => _host.Sink.Set(device, _host.Sessions);
+
     /// <summary>Same loudness for every track, fades between tracks.</summary>
     public SoundShaper Shaper { get; }
 
@@ -142,6 +145,13 @@ internal sealed class WebPlayerProvider : IMediaProvider
                 _pageAt[s.Service.Id] = DateTimeOffset.Now;
                 s.Send("volume", Shaper.VolumeFor(s));
                 if (_effects?.Current.Enabled == true) SendEffects(s);
+                _ = _host.Sink.PageAsync(s);
+                break;
+            case "sink":
+                _ = _host.Sink.ApplyAsync(s);
+                break;
+            case "sinkDone":
+                _host.Sink.Done(s, m["ok"] is JsonValue okv && okv.TryGetValue<bool>(out var ok) && ok);
                 break;
             case "fx":
                 Log.Info($"Web player {s.Service.Name}: protected sound after effects took it, reloading the page");

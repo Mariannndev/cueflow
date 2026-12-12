@@ -152,7 +152,7 @@ internal sealed class LocalFileProvider : IMediaProvider
             if (Effects is { } fx) samples = fx.Wrap(samples);
             _volumeProvider = new VolumeSampleProvider(samples) { Volume = _volume };
 
-            _out = new WasapiOut(NAudio.CoreAudioApi.AudioClientShareMode.Shared, useEventSync: true, latency: 120);
+            _out = Output();
             _out.PlaybackStopped += OnPlaybackStopped;
             _out.Init(_volumeProvider);
             _userStopped = false;
@@ -167,6 +167,50 @@ internal sealed class LocalFileProvider : IMediaProvider
 
         _track = new TrackInfo(t.Title, t.Artist, t.Album, _library.GetCover(t.Path), SourceId);
         RaiseChanged();
+    }
+
+    private string? _deviceId;
+
+    /// <summary>The Windows output device for own files (MMDevice id); null = the Windows default. A track that
+    /// plays moves over at once, where it is.</summary>
+    public string? DeviceId
+    {
+        get => _deviceId;
+        set
+        {
+            if (value == _deviceId) return;
+            _deviceId = value;
+            if (_out is not { } old || _volumeProvider is null) return;
+            var state = old.PlaybackState;
+            old.PlaybackStopped -= OnPlaybackStopped;
+            try { old.Stop(); } catch { }
+            old.Dispose();
+            try
+            {
+                _out = Output();
+                _out.PlaybackStopped += OnPlaybackStopped;
+                _out.Init(_volumeProvider);
+                if (state == PlaybackState.Playing) _out.Play();
+            }
+            catch (Exception ex) { Log.Warn($"Local: output device: {ex.Message}"); _out = null; }
+            RaiseChanged();
+        }
+    }
+
+    private WasapiOut Output()
+    {
+        if (_deviceId is { Length: > 0 } id)
+        {
+            try
+            {
+                using var en = new NAudio.CoreAudioApi.MMDeviceEnumerator();
+                var d = en.GetDevice(id);
+                if (d.State == NAudio.CoreAudioApi.DeviceState.Active)
+                    return new WasapiOut(d, NAudio.CoreAudioApi.AudioClientShareMode.Shared, useEventSync: true, latency: 120);
+            }
+            catch (Exception ex) { Log.Info($"Local: chosen device unavailable, playing to the default ({ex.GetType().Name})"); }
+        }
+        return new WasapiOut(NAudio.CoreAudioApi.AudioClientShareMode.Shared, useEventSync: true, latency: 120);
     }
 
     private static WaveStream Open(string path)

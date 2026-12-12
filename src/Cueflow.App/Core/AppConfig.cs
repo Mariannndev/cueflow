@@ -436,6 +436,10 @@ internal sealed class SoundSettings
     /// <summary>Fade out at a track's end and in at the next one's start.</summary>
     public bool Fade { get; set; } = true;
     public double FadeSeconds { get; set; } = 5;
+
+    /// <summary>Where Cueflow's own sound plays: the device's MMDevice id and Windows name; null = the Windows default.</summary>
+    public string? DeviceId { get; set; }
+    public string? DeviceName { get; set; }
 }
 
 internal sealed class StageSettings
