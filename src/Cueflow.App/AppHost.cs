@@ -102,11 +102,11 @@ internal sealed class AppHost : ApplicationContext
         var webPlayers = new Streaming.WebPlayerProvider(_webPlayers);
         _shaper = webPlayers.Shaper;
         _shaper.TakeEnergy = _audio.TakeEnergy;
-        ApplySound();
         _media = new MediaHub(new SmtcMediaProvider(c.AutoPausePreviousSource), local, browser, webPlayers)
         {
             AutoPausePrevious = c.AutoPausePreviousSource,
         };
+        ApplySound();
         _media.InitializeAsync().ContinueWith(
             t => Log.Error("SMTC init failed", t.Exception?.GetBaseException()),
             TaskContinuationOptions.OnlyOnFaulted);
