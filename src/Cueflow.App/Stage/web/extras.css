@@ -92,3 +92,23 @@ html.lite #artisttag { -webkit-backdrop-filter: none; backdrop-filter: none; bac
 html.lite #bg #artistbg, html.karaoke #artisttag { animation: none; }
 html.karaoke #artisttag { display: none; }
 @media (prefers-reduced-motion: reduce) { #bg #artistbg { animation: none; } }
+
+/* ---------- listen together ---------- */
+#together { position: fixed; right: 18px; bottom: 190px; width: 340px; max-height: min(560px, calc(100vh - 220px)); overflow-y: auto; scrollbar-width: none; padding: 6px 16px 14px;
+  border-radius: 20px; background: rgb(from var(--surf) r g b / .95); z-index: 9; -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px);
+  box-shadow: inset 0 0 0 1px var(--edge), 0 18px 44px rgba(0, 0, 0, .42); transition: opacity .22s var(--out), translate .28s var(--out), display .28s allow-discrete; }
+#together[hidden] { display: none; opacity: 0; translate: 0 12px; }
+@starting-style { #together:not([hidden]) { opacity: 0; translate: 0 12px; } }
+#together h3 { margin: 10px 0 8px; font-size: 13.5px; font-weight: 600; }
+#together p { margin: 8px 0; font-size: 12px; line-height: 1.45; color: #b9b9c4; }
+#together .role { color: var(--accent); font-weight: 600; }
+#together .or { margin-top: 12px; }
+#together .warn { padding: 8px 10px; border-radius: 10px; background: rgba(255, 196, 80, .1); color: #e9d6aa; }
+#together .error { color: #ff9a9a; }
+#together .linkrow { display: flex; gap: 6px; align-items: center; }
+#together input.link { flex: 1; min-width: 0; height: 30px; padding: 0 10px; border: 0; border-radius: 9px; background: #2b2b35; color: var(--text); font: 12px ui-monospace, Consolas, monospace; }
+#together input.link:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+#together .pill { margin-top: 4px; }
+#together .field { grid-template-columns: 1fr 150px; }
+html.lite #together { -webkit-backdrop-filter: none; backdrop-filter: none; }
+html.karaoke #together { display: none; }

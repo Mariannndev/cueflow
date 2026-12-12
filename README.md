@@ -66,7 +66,12 @@ You sign in on each service's real website, inside Cueflow. The platform menu li
 - **Backgrounds**: the music video, the cover alone, or a live scene (rain, snow, neon, stars, aurora, bokeh) that moves with the sound; dots above the player pick another video of the song or of the artist.
 - **Visualizer** in time with the music: bars, a ring around the cover, a wave or a glow.
 - **Stage layouts**: covers in a row, in a column at the side, lying flat or a single one; the middle cover can turn into a spinning vinyl record.
-- **Stickers**: cut the subject out of a photo (on your PC) or add a photo as it is, then drag, resize and turn it on the stage.
+- **Stickers**: cut the subject out of a photo (on your PC) or add a photo as it is, then drag it, resize and turn it with handles, and give it an outline, a shadow, transparency, round corners or a mirror image.
+- **Player looks**: glass, a slim capsule, a bar along the bottom, a large card, minimal or neon.
+- **Artist mode**: the whole stage about one artist: their popular songs, their photo as the background and its colours, and their other videos when a song has none.
+- **Island**: while the stage is minimised, a small capsule at the top of the screen shows the song; hover to open the controls and the lyric line. It can be moved or switched off.
+- **Lyrics from Genius** too, when the other sources have none (often the case for Ukrainian songs).
+- **Listen together**: open a room and give its link to friends; each of them hears the same song at the same moment from their own account. Works on one network; over the internet it needs port forwarding or a VPN.
 - **Output device**: Cueflow can play through chosen speakers or headphones without changing other apps.
 - **Settings search** (Ctrl+F in the settings window) and **your own hotkeys**: change, clear or reset each combination; volume up/down can have keys too.
 - **"E" badge** on explicit tracks, and a **mark on the list's scroll rail** that jumps to the playing track.
@@ -113,6 +118,8 @@ To make a release zip (and its SHA-256 file) in `dist/`:
 | `src/Cueflow.App/Media` | Playback, the mixed queue, catalogs, lock screen and media controls |
 | `src/Cueflow.App/Player` | The mini player, settings window and shared styles (WPF) |
 | `src/Cueflow.App/Lyrics` | Finding and syncing lyrics |
+| `src/Cueflow.App/Island` | The island at the top of the screen |
+| `src/Cueflow.App/Together` | Listening together: the room and its guests |
 | `src/Cueflow.App/Wallpaper` | The live video wallpaper |
 | `src/Cueflow.App/Localization` | UI texts in 10 languages |
 | `browser-extension` | An optional extension that connects players in your own browser |
@@ -125,6 +132,7 @@ A detailed technical log of every module is in [docs/DEVELOPMENT.md](docs/DEVELO
 - **No passwords in Cueflow.** You sign in on the services' own pages; their sessions stay in Cueflow's local browser profile, like in any browser.
 - **No servers of ours.** Everything (settings, queue, history, loudness and lyrics cache) is kept on your PC in `%USERPROFILE%\Cueflow`.
 - **Official players only.** Cueflow plays what the services play for your account and doesn't download or decrypt music.
+- **Listening together** connects your PCs directly, with no server in between. A room only tells what plays; its link holds the host's IP address and a random key, so give it only to people you know.
 
 ## Українською
 
@@ -135,6 +143,8 @@ A detailed technical log of every module is in [docs/DEVELOPMENT.md](docs/DEVELO
 - **Бібліотеки й пошук** по всіх платформах, де ти увійшов.
 - **Міні-плеєр** на робочому столі, гучність, вподобання, керування з екрана блокування.
 - **Однакова гучність** треків і плавні переходи між ними.
+- **Острівець** вгорі екрана, **режим артиста**, вигляди плеєра, стікери з обведенням, тексти також з Genius.
+- **Слухати разом:** кімната за посиланням, кожен слухає зі свого акаунта.
 - Нічого не зберігається поза твоїм ПК, паролі Cueflow не бачить.
 
 Збірка: встанови .NET 8 SDK і виконай `dotnet build src/Cueflow.App -c Release`.

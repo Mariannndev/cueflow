@@ -342,6 +342,7 @@ internal sealed partial class StageController : IDisposable
         PushState(always: true);
         SendPlaylists();
         SendArtistMode();
+        SendTogether();
         SendOpenWith();
         SendPrefs();
         SendStickers();
@@ -694,6 +695,7 @@ internal sealed partial class StageController : IDisposable
             case "prev": _playback.Previous(); break;
             case "seek": _playback.Seek(TimeSpan.FromSeconds(Num("t"))); _syncCountdown = 1; break;
             case "island": OnIsland(m); break;
+            case "together": OnTogether(m); break;
             case "volume": _playback.SetVolume(Num("v")); break;
             case "like": _playback.SetLiked(m["on"] is JsonValue on && on.TryGetValue<bool>(out var liked) && liked); break;
             case "signin": if (Text("id") is { } service) SignInRequested?.Invoke(service); break;

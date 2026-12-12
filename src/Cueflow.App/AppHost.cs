@@ -26,6 +26,7 @@ internal sealed class AppHost : ApplicationContext
     private readonly ConfigStore _config = new();
     private readonly LoopbackAnalyzer _audio = new();
     private Island.IslandController? _island;
+    private Together.TogetherController? _together;
     private readonly MediaHub _media;
     private readonly BridgeServer _bridge = new();
     private readonly SpotifyAuth _spotify;
@@ -204,6 +205,9 @@ internal sealed class AppHost : ApplicationContext
         _stage.UseAudio(_audio.GetFrame);
         _island = new Island.IslandController(_config, _media, _playback, _lyrics, _stage, _audio.GetFrame);
         ShutdownGuard.Register("island", _island.Dispose);
+        _together = new Together.TogetherController(_media, _playback, _queues, _catalogs);
+        _stage.UseTogether(_together);
+        ShutdownGuard.Register("together", _together.Dispose);
         _stage.Unavailable += () => System.Windows.MessageBox.Show(Loc.T("source.webUnavailable"), "Cueflow");
         _stage.Changed += () =>
         {
