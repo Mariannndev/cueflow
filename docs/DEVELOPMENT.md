@@ -138,26 +138,23 @@ Memory goes up by roughly 150вЂ“200 MB while a 1080p video wallpaper plays (
 
 | Module | Where | Notes |
 |---|---|---|
-| Effects chain | `Audio/Dsp/EffectsProcessor.cs` | 10-band EQ (31 Hz вЂ¦ 16 kHz; shelves at the ends, peaks between), pitch shift with tempo kept (phase vocoder), 8D rotation (equal-power pan, interaural delay, darker sound from behind), ping-pong echo, Freeverb reverb, and a soft limiter so boosts never clip. Parameters reach the audio thread as snapshots, with no locks. |
+| Effects chain | `Audio/Dsp/EffectsProcessor.cs` | 10-band EQ (31 Hz вЂ¦ 16 kHz; shelves at the ends, peaks between), pitch correction for speed that keeps the pitch (phase vocoder), 8D rotation (equal-power pan, interaural delay, darker sound from behind), ping-pong echo, Freeverb reverb, and a soft limiter so boosts never clip. Parameters reach the audio thread as snapshots, with no locks. |
 | Presets and speed | `Audio/Dsp/EffectsEngine.cs` | **Nightcore** (speed Г—1.25: pitch and tempo up), **Slowed + Reverb** (Г—0.82 with a large room), **8D Audio**, **Bass Boost**, **Echo**. Touching any control turns the preset into *Custom*. Speed is vinyl-style varispeed (Catmull-Rom); the position and the lyrics follow the original song time. Settings live in `config.json` в†’ `Effects`. |
-| Effects panel | `Audio/Dsp/EffectsPanel.cs` | A column beside the lyrics, opened from **рџЋљ Effects** under the cover, from the lyrics menu or from the player's в‹Ї menu. It has on/off, presets, the 10 EQ sliders, reverb, pitch (semitones), speed, echo and 8D. Drag a slider, use the wheel, or double-click to reset. |
-| Other apps | `Audio/Dsp/CableRouter.cs`, `Audio/AudioRouting.cs` | Windows doesn't let another program process an app's audio in place, and capturing an app whose volume is 0 or muted records silence (measured). So the ticked apps (Spotify, Apple Music, Chrome, Edge, Firefox, Brave, Opera) are sent to a **virtual cable** such as VB-CABLE or Voicemeeter, using the per-app output setting from Windows Settings. Cueflow listens to the cable, applies the effects, and plays the result on your real output with about 50вЂ“120 ms delay. Live audio can't change tempo, so *Speed* becomes pitch there. Without a cable, the panel says so, and effects apply to Cueflow's own playback only. |
+| Effects panel | `Audio/Dsp/EffectsPanel.cs` | A column beside the lyrics, opened from **рџЋљ Effects** under the cover, from the lyrics menu or from the player's в‹Ї menu. It has on/off, presets, the 10 EQ sliders, reverb, speed, echo and 8D. On protected sound (Spotify, Apple Music, Amazon Music) only speed and the speed presets are shown. Drag a slider, use the wheel, or double-click to reset. |
 | Volume guard | `Audio/VolumeGuard.cs` | Before Cueflow first changes an app's session volume or mute (the player's volume slider for streaming apps) or its output device, the original state goes to `volume-guard.json`. That state is put back on exit, on logoff or shutdown (`WM_QUERYENDSESSION`/`WM_ENDSESSION`), on an unhandled exception and on a native crash (`SetUnhandledExceptionFilter`), all through the shutdown guard. If the process was killed outright, the next start repairs it. If the app was closed at that moment, Cueflow retries every 10 s for an hour as the app comes back. |
 | Clear your desk | `Desk/DeskClearer.cs` | The рџЊ™ button in the player header (also in the tray) minimizes every other app window without activating anything. The wallpaper, the Cueflow player and the lyrics stay. Press again to bring the same windows back in their old order (only the top one is activated); they also come back if Cueflow exits. `DWMWA_CLOAK` only works on a program's own windows, so other apps are minimized instead. |
 | Stickers | `Stickers/StickerMaker.cs`, `Stickers/StickerLayer.cs` | Drop a photo on the player, or use в‹Ї в†’ *Add stickerвЂ¦*. **UВІ-Net** (`u2netp`, ONNX Runtime on the CPU) cuts out the subject; the result is cropped and saved as PNG. The model is downloaded once (URL in `config.json` в†’ `Stickers.ModelUrl`; any UВІ-Net-shaped RMBG model works) and unloaded after each sticker. Drag a sticker to move it, use the wheel to resize, Ctrl+wheel to rotate, and right-click to pin it to the player, the cover, the clock or the playlist (it then follows that element and hides with it) or to remove it. Menus are separate windows, so they always open above stickers, and stickers step behind the search results and notices while those are open. |
 
 Tested here:
-- **Effects** (offline, `Cueflow.exe --fx-render in.wav out.wav <preset> [semitones]`) on a 440 Hz tone:
+- **Effects** (offline, `Cueflow.exe --fx-render in.wav out.wav <preset>`) on a 440 Hz tone:
   - Nightcore в†’ 550 Hz, 6 s в†’ 4.8 s;
   - Slowed в†’ 361 Hz, 7.32 s;
-  - pitch +12 в†’ 880 Hz with the same length;
   - 8D sweeps left в†’ right;
   - no NaNs, peaks under 0.6;
   - processing costs 1вЂ“2 % of real time (8 % with pitch shift).
   
   In the app, Nightcore playback moved the position Г—1.25, and the panel was checked on a render.
-- **Process-loopback probe.** An app captured at volume 0 or muted records RMS 0.0000. That is why routing goes through a cable.
-- **Per-app output.** Routing set, read back and reset on a playing process. Processes with no audio session are refused by Windows, so the router skips them quietly.
+- **Process-loopback probe.** An app captured at volume 0 or muted records RMS 0.0000.
 - **Volume guard.**
   - Normal exit: volume and mute come back.
   - Unhandled exception: cleanup runs, nothing is left on disk.
@@ -177,7 +174,6 @@ Tested here:
     | Edge Light | about 20 % GPU at 144 FPS, down to 7.5 % after the new 60 FPS cap |
 
 Not verified:
-- routing through a real virtual cable, because none is installed on the test PC (the routing API itself works);
 - logoff and shutdown with an app volume changed (the same cleanup path as the tested exits);
 - real photos for stickers;
 - the moon button on a full desktop of real apps.

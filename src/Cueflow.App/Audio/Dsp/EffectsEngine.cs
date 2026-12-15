@@ -30,6 +30,9 @@ internal sealed class EffectsEngine
         _current.Normalize();
     }
 
+    /// <summary>Presets that do something when only the speed can be changed (protected sound).</summary>
+    public static bool WorksProtected(string preset) => preset is "off" or "nightcore" or "slowed";
+
     public EffectsSettings Current => _current;
     public int Version => Volatile.Read(ref _version);
 
@@ -79,7 +82,7 @@ internal sealed class EffectsEngine
     {
         s.Preset = preset;
         s.Eq = new float[10];
-        s.Reverb = 0; s.Room = 0.7f; s.Pitch = 0; s.Speed = 1;
+        s.Reverb = 0; s.Room = 0.7f; s.Speed = 1;
         s.EightD = false; s.EightDRate = 0.125f; s.Echo = 0; s.EchoMs = 320;
         s.Muffle = 0; s.Thin = 0; s.Warmth = 0; s.Width = 1; s.Karaoke = false; s.KeepPitch = false;
         s.Enabled = preset != "off";

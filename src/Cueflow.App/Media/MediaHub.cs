@@ -92,6 +92,10 @@ internal sealed class MediaHub : IMediaProvider
     public IMediaProvider ActiveProvider => _active;
     public bool IsLocalActive => _active == _local;
 
+    /// <summary>What plays (or waits to) is protected sound: of the effects only the speed works on it.</summary>
+    public bool FxLimited => _active == _web ? _web!.FxLimited
+        : _active == Upcoming && StreamingService.All.Any(s => s.UsesDrm && s.SourceId == ActiveSourceId);
+
     public string Name => _active.Name;
     public TrackInfo? Track => _active.Track;
     public PlayState State => _active.State;

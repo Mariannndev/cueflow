@@ -366,7 +366,7 @@ internal static class WebPlayerScript
       playing: m ? !m.paused : ms?.playbackState === 'playing',
       volume: m ? m.volume : -1,
       rate: m ? m.playbackRate : 1,
-      fxLimited: !!(m && !m.__node && !m.paused && needsGraph() && !readable(m)),
+      fxLimited: m && m.currentSrc && m.readyState >= 2 ? !m.__node && !readable(m) : null, // null: nothing loaded, not known
       liked,
       explicit,
       hasMedia: !!(m || title),

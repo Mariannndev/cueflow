@@ -40,7 +40,6 @@ internal sealed class AppHost : ApplicationContext
     private readonly LyricsController _lyrics;
     private readonly WallpaperController _wallpaper;
     private readonly EffectsEngine _effects;
-    private readonly CableRouter _router;
     private readonly DeskClearer _desk = new();
     private Stage.StageController? _stage;
     private readonly License.LicenseService _license;
@@ -76,7 +75,6 @@ internal sealed class AppHost : ApplicationContext
         _updater = new Update.Updater(_config);
         _effects = new EffectsEngine(_config);
         _effectsSeen = c.Effects;
-        _router = new CableRouter(_effects);
 
         // Audio analysis.
         _audio.PreferredDeviceId = c.OutputDeviceId;
@@ -184,6 +182,8 @@ internal sealed class AppHost : ApplicationContext
         _mini.ClearDeskRequested += () => _desk.Toggle();
         _mini.EffectsRequested += ShowEffects;
         _mini.HideRequested += () => SetMiniEnabled(false);
+        // After the click is over: leaving closes the very window it came from.
+        _mini.ExitRequested += () => _mini.Window.Dispatcher.BeginInvoke(ExitThread);
         _mini.SignInRequested += SignIn;
         _desk.Changed += (_, _) => _tray!.SetDeskCleared(_desk.Active);
 
@@ -270,10 +270,7 @@ internal sealed class AppHost : ApplicationContext
         ShutdownGuard.Register("bridge", _bridge.Dispose);
         ShutdownGuard.Register("wallpaper", _wallpaper.Dispose);
         ShutdownGuard.Register("tray", _tray.Dispose);
-        ShutdownGuard.Register("effects routing", _router.Dispose);
         ShutdownGuard.Register("clear desk", _desk.Restore);
-        _effects.Changed += (_, _) => _router.Apply();
-        _router.Apply();
 
         // First run: Cueflow.lnk on the desktop and in the Start menu (once; deleting them later is respected).
         if (options.DiagSeconds is null && !_config.ReadBlocked && !_config.Current.ShortcutCreated)
@@ -354,7 +351,7 @@ internal sealed class AppHost : ApplicationContext
     private void ShowEffects()
     {
         if (_effectsWindow is { IsLoaded: true }) { _effectsWindow.Activate(); return; }
-        var panel = new EffectsPanel(_effects, _router) { Margin = new System.Windows.Thickness(14), Background = System.Windows.Media.Brushes.Transparent };
+        var panel = new EffectsPanel(_effects, _media) { Margin = new System.Windows.Thickness(14), Background = System.Windows.Media.Brushes.Transparent };
         panel.SetAccent(StageStyle.ResolveAccent());
         _effectsWindow = LyricsDialog.Host(Loc.T("fx.title"), panel, 420, 640);
         _effectsWindow.Closed += (_, _) => _effectsWindow = null;
@@ -667,7 +664,7 @@ internal sealed class AppHost : ApplicationContext
             $"bass={f.Bass:F2} pulse={f.Pulse:F2} idle={f.IsIdle} | " +
             $"{_media.State} src={_media.ActiveSourceId ?? "-"} local={_media.IsLocalActive} pos={_media.Position:mm\\:ss}/{_media.Duration:mm\\:ss} " +
             $"'{t?.Title}' by '{t?.Artist}' cover={(t?.CoverBytes?.Length ?? 0)}B lib={_media.Local.Library.Tracks.Count} " +
-            $"lyrics={_lyrics.Doc.Source}/{_lyrics.Doc.Lines.Count}{(_lyrics.Doc.Synced ? "s" : "")} line={_lyrics.Doc.IndexAt(_lyrics.Now)} video={(_wallpaper.Active is { } va ? Path.GetFileName(va.Path) + ":" + _wallpaper.DebugState : "-")} browserTabs={_media.Browser.Tabs.Count()} catalog={_catalogs.Current.Id} fx={(_effects.Current.Enabled ? _effects.Current.Preset : "off")} route={_router.Status ?? "-"} desk={_desk.Active} ws={Environment.WorkingSet / 1024 / 1024}MB"));
+            $"lyrics={_lyrics.Doc.Source}/{_lyrics.Doc.Lines.Count}{(_lyrics.Doc.Synced ? "s" : "")} line={_lyrics.Doc.IndexAt(_lyrics.Now)} video={(_wallpaper.Active is { } va ? Path.GetFileName(va.Path) + ":" + _wallpaper.DebugState : "-")} browserTabs={_media.Browser.Tabs.Count()} catalog={_catalogs.Current.Id} fx={(_effects.Current.Enabled ? _effects.Current.Preset : "off")} desk={_desk.Active} ws={Environment.WorkingSet / 1024 / 1024}MB"));
 
         if (_diagClock.Elapsed.TotalSeconds >= seconds)
         {
@@ -690,7 +687,6 @@ internal sealed class AppHost : ApplicationContext
             _effectsWindow?.Close();
             _mini.Dispose();
             _wallpaper.Dispose();
-            _router.Dispose();
             _updater.Dispose();
             _desk.Restore();
             _stage?.Dispose();

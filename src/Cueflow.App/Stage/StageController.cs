@@ -132,7 +132,7 @@ internal sealed partial class StageController : IDisposable
             ["width"] = e.Width,
             ["karaoke"] = e.Karaoke,
             ["keepPitch"] = e.KeepPitch,
-            ["limited"] = _players?.FxLimited ?? false,
+            ["limited"] = _media.FxLimited,
         });
     }
 
@@ -504,7 +504,7 @@ internal sealed partial class StageController : IDisposable
         var queued = QueueDrives ? _queues.Playing.Current?.Original : null;
         var frame = new PlayerSnapshot(t?.Key, art ?? Web(queued?.Image), t?.Explicit == true || queued?.Explicit == true,
             playing, duration, _playback.Volume, _players?.Rate ?? 1, _effects?.Current.Enabled ?? false,
-            _players?.FxLimited ?? false, _sleep?.Left(DateTime.UtcNow), _sleep?.Choice ?? 0, _playback.Liked,
+            _media.FxLimited, _sleep?.Left(DateTime.UtcNow), _sleep?.Choice ?? 0, _playback.Liked,
             Service(), _queues.Repeat, _queues.Shuffle, _config.Current.Player.LibraryPaths.Count > 0);
         long now = Environment.TickCount64;
         if (!always && _sentPlayer == frame)

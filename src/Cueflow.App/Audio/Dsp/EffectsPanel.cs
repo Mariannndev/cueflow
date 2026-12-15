@@ -9,34 +9,29 @@ using Cueflow.Integrations;
 namespace Cueflow.Audio.Dsp;
 
 /// <summary>
-/// The effects panel (beside the lyrics, and in the player's popover above the bar): on/off, presets, 10-band EQ, reverb, pitch, speed, echo, 8D and
-/// "other apps" (routing through a virtual cable). Every control writes to <see cref="EffectsEngine"/>.
+/// The effects panel (beside the lyrics, and in the player's popover above the bar): on/off, presets, 10-band EQ, reverb, speed, echo and 8D.
+/// On a service with protected sound only what works there is shown. Every control writes to <see cref="EffectsEngine"/>.
 /// </summary>
 internal sealed class EffectsPanel : Border
 {
     private readonly EffectsEngine _fx;
-    private readonly CableRouter _router;
+    private readonly Media.MediaHub _media;
+    private readonly List<UIElement> _needSound = new(); // controls that have to read the sound
+    private bool _limited;
     private readonly Button _power = new();
     private readonly WrapPanel _presets = new() { Margin = new Thickness(0, 10, 0, 4) };
     private readonly FxSlider[] _eq = new FxSlider[10];
-    private readonly FxSlider _reverb, _pitch, _speed, _echo;
-    private readonly TextBlock _reverbValue = new(), _pitchValue = new(), _speedValue = new(), _echoValue = new();
+    private readonly FxSlider _reverb, _speed, _echo;
+    private readonly TextBlock _reverbValue = new(), _speedValue = new(), _echoValue = new();
     private readonly Button _eightD = new();
-    private readonly TextBlock _routeStatus = new() { TextWrapping = TextWrapping.Wrap, Opacity = 0.7, FontSize = 11.5, Margin = new Thickness(0, 4, 0, 6) };
-    private readonly ComboBox _cable = new() { Margin = new Thickness(0, 2, 0, 6), MinWidth = 200, HorizontalAlignment = HorizontalAlignment.Left };
+    private readonly TextBlock _note = new() { TextWrapping = TextWrapping.Wrap, Opacity = 0.7, FontSize = 11.5, Margin = new Thickness(0, 4, 0, 6) };
     private Color _accent = Color.FromRgb(0xB0, 0x8C, 0xFF);
     private bool _syncing;
 
-    public static readonly (string Process, string Label)[] RoutableApps =
-    {
-        ("Spotify", "Spotify"), ("AppleMusic", "Apple Music"), ("chrome", "Chrome"), ("msedge", "Edge"),
-        ("firefox", "Firefox"), ("brave", "Brave"), ("opera", "Opera"),
-    };
-
-    public EffectsPanel(EffectsEngine fx, CableRouter router)
+    public EffectsPanel(EffectsEngine fx, Media.MediaHub media)
     {
         _fx = fx;
-        _router = router;
+        _media = media;
         Width = 340;
         Margin = new Thickness(0, 10, 10, 10);
         Padding = new Thickness(14, 12, 14, 12);
@@ -56,6 +51,7 @@ internal sealed class EffectsPanel : Border
         head.Children.Add(new TextBlock { Text = Loc.T("fx.title"), FontSize = 16, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
         root.Children.Add(head);
         root.Children.Add(_presets);
+        root.Children.Add(_note);
 
         // 10-band EQ.
         var eq = new Grid { Height = 130, Margin = new Thickness(0, 6, 0, 0) };
@@ -74,45 +70,29 @@ internal sealed class EffectsPanel : Border
             eq.Children.Add(col);
         }
         root.Children.Add(eq);
+        _needSound.Add(eq);
 
-        _reverb = Row(root, "fx.reverb", 0, 1, 0, _reverbValue, v => Edit(s => { s.Reverb = v; }));
-        _pitch = Row(root, "fx.pitch", -12, 12, 0, _pitchValue, v => Edit(s => s.Pitch = MathF.Round(v * 2) / 2));
+        _reverb = Row(root, "fx.reverb", 0, 1, 0, _reverbValue, v => Edit(s => s.Reverb = v), needsSound: true);
         _speed = Row(root, "fx.speed", 0.5f, 1.5f, 1, _speedValue, v => Edit(s => s.Speed = MathF.Round(v * 100) / 100));
-        _echo = Row(root, "fx.echo", 0, 1, 0, _echoValue, v => Edit(s => s.Echo = v));
+        _echo = Row(root, "fx.echo", 0, 1, 0, _echoValue, v => Edit(s => s.Echo = v), needsSound: true);
 
         _eightD.HorizontalAlignment = HorizontalAlignment.Left;
         _eightD.Margin = new Thickness(0, 8, 0, 0);
         _eightD.Click += (_, _) => Edit(s => s.EightD = !s.EightD);
         root.Children.Add(_eightD);
-
-        // Other apps.
-        root.Children.Add(new TextBlock { Text = Loc.T("fx.apps"), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 14, 0, 0) });
-        root.Children.Add(_routeStatus);
-        root.Children.Add(_cable);
-        _cable.SelectionChanged += (_, _) =>
-        {
-            if (_syncing || _cable.SelectedItem is not ComboBoxItem { Tag: var tag }) return;
-            Edit(s => s.CableDeviceId = tag as string, custom: false);
-        };
-        var appWrap = new WrapPanel();
-        root.Children.Add(appWrap);
-        foreach (var (proc, label) in RoutableApps)
-        {
-            var cb = new CheckBox { Content = label, Tag = proc, Foreground = Brushes.White, Margin = new Thickness(0, 2, 12, 2) };
-            cb.Click += (_, _) => Edit(s =>
-            {
-                s.RoutedApps.RemoveAll(a => a.Equals(proc, StringComparison.OrdinalIgnoreCase));
-                if (cb.IsChecked == true) s.RoutedApps.Add(proc);
-            }, custom: false);
-            appWrap.Children.Add(cb);
-        }
+        _needSound.Add(_eightD);
 
         Child = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, PanningMode = PanningMode.VerticalOnly };
 
         _fx.Changed += (_, _) => Dispatcher.BeginInvoke(new Action(Sync));
-        _router.StatusChanged += (_, _) => Dispatcher.BeginInvoke(new Action(SyncRoute));
         Loc.Changed += (_, _) => Sync();
-        IsVisibleChanged += (_, _) => { if (IsVisible) { FillCables(); Sync(); } };
+        IsVisibleChanged += (_, _) =>
+        {
+            _media.Changed -= OnMediaChanged;
+            if (!IsVisible) return;
+            _media.Changed += OnMediaChanged;
+            Sync();
+        };
         Sync();
     }
 
@@ -132,7 +112,7 @@ internal sealed class EffectsPanel : Border
     {
         _accent = c;
         foreach (var s in _eq) s.Accent = c;
-        _reverb.Accent = _pitch.Accent = _speed.Accent = _echo.Accent = c;
+        _reverb.Accent = _speed.Accent = _echo.Accent = c;
         Sync();
     }
 
@@ -146,7 +126,7 @@ internal sealed class EffectsPanel : Border
         }, custom);
     }
 
-    private FxSlider Row(Panel root, string key, float min, float max, float def, TextBlock value, Action<float> changed)
+    private FxSlider Row(Panel root, string key, float min, float max, float def, TextBlock value, Action<float> changed, bool needsSound = false)
     {
         var head = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
         value.Opacity = 0.7;
@@ -158,6 +138,7 @@ internal sealed class EffectsPanel : Border
         var slider = new FxSlider(min, max, def, vertical: false) { Height = 18 };
         slider.ValueChanged += changed;
         root.Children.Add(slider);
+        if (needsSound) { _needSound.Add(head); _needSound.Add(slider); }
         return slider;
     }
 
@@ -169,14 +150,19 @@ internal sealed class EffectsPanel : Border
         try
         {
             var s = _fx.Current;
+            _limited = _media.FxLimited;
+            _note.Text = Loc.T("fx.limited");
+            _note.Visibility = _limited ? Visibility.Visible : Visibility.Collapsed;
+            foreach (var control in _needSound) control.Visibility = _limited ? Visibility.Collapsed : Visibility.Visible;
             _power.Content = s.Enabled ? Loc.T("fx.on") : Loc.T("fx.off");
             _power.Foreground = new SolidColorBrush(s.Enabled ? _accent : Colors.White);
 
             _presets.Children.Clear();
             foreach (var p in EffectsEngine.Presets)
             {
+                if (_limited && !EffectsEngine.WorksProtected(p)) continue;
                 bool selected = s.Enabled ? s.Preset == p : p == "off";
-                var b = new Button { Content = Loc.T("fx.preset." + p), Margin = new Thickness(0, 0, 6, 6) };
+                var b = new Button { Content = _limited && p == "slowed" ? "Slowed" : Loc.T("fx.preset." + p), Margin = new Thickness(0, 0, 6, 6) };
                 if (selected) b.Foreground = new SolidColorBrush(_accent);
                 if (selected) b.FontWeight = FontWeights.SemiBold;
                 string id = p;
@@ -193,57 +179,20 @@ internal sealed class EffectsPanel : Border
             }
             _reverb.Value = s.Reverb;
             _reverbValue.Text = $"{s.Reverb * 100:0}%";
-            _pitch.Value = s.Pitch;
-            _pitchValue.Text = s.Pitch == 0 ? "0" : $"{s.Pitch:+0.#;−0.#} {Loc.T("fx.semitones")}";
             _speed.Value = s.Speed;
             _speedValue.Text = $"{s.Speed:0.00}×";
             _echo.Value = s.Echo;
             _echoValue.Text = $"{s.Echo * 100:0}%";
             _eightD.Content = (s.EightD ? "● " : "○ ") + Loc.T("fx.eightD");
             _eightD.Foreground = new SolidColorBrush(s.EightD ? _accent : Colors.White);
-
-            foreach (var cb in FindChecks())
-                cb.IsChecked = s.RoutedApps.Any(a => a.Equals((string)cb.Tag, StringComparison.OrdinalIgnoreCase));
-            SyncRoute();
         }
         finally { _syncing = false; }
     }
 
-    private IEnumerable<CheckBox> FindChecks()
+    // Another service or track may play now: what works there can differ.
+    private void OnMediaChanged(object? sender, EventArgs e)
     {
-        if (Child is ScrollViewer { Content: StackPanel root })
-            foreach (var child in root.Children)
-                if (child is WrapPanel w)
-                    foreach (var c in w.Children.OfType<CheckBox>()) yield return c;
-    }
-
-    private void FillCables()
-    {
-        _syncing = true;
-        try
-        {
-            var current = _fx.Current.CableDeviceId;
-            _cable.Items.Clear();
-            var auto = CableRouter.FindCables().FirstOrDefault();
-            _cable.Items.Add(new ComboBoxItem { Content = Loc.T("fx.cableAuto", auto?.Name ?? Loc.T("fx.cableNone")), Tag = null });
-            foreach (var d in CableRouter.RenderDevices())
-                _cable.Items.Add(new ComboBoxItem { Content = d.Name, Tag = d.Id });
-            _cable.SelectedItem = _cable.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string?)i.Tag == current) ?? _cable.Items[0];
-        }
-        finally { _syncing = false; }
-    }
-
-    private void SyncRoute()
-    {
-        var s = _fx.Current;
-        _routeStatus.Text = _router.Status switch
-        {
-            "on" => Loc.T("fx.route.on"),
-            "nocable" => Loc.T("fx.route.nocable"),
-            "cableIsDefault" => Loc.T("fx.route.cableIsDefault"),
-            "error" or "format" => Loc.T("fx.route.error"),
-            _ => s.RoutedApps.Count == 0 ? Loc.T("fx.route.help") : Loc.T("fx.route.idle"),
-        };
+        if (_media.FxLimited != _limited) Dispatcher.BeginInvoke(new Action(Sync));
     }
 }
 

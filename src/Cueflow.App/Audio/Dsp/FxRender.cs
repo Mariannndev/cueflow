@@ -7,11 +7,10 @@ namespace Cueflow.Audio.Dsp;
 /// <summary>Diagnostics: renders a file through a preset (as local playback would) and prints levels.</summary>
 internal static class FxRender
 {
-    public static int Run(string input, string output, string preset, float? pitch)
+    public static int Run(string input, string output, string preset)
     {
         var s = new EffectsSettings();
         EffectsEngine.Fill(s, preset);
-        if (pitch is float p) { s.Pitch = p; s.Enabled = true; }
         var engine = new EffectsEngine(s);
         using var reader = new MediaFoundationReader(input);
         var fx = engine.Wrap(reader.ToSampleProvider());

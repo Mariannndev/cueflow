@@ -5,7 +5,7 @@ namespace Cueflow.Audio.Dsp;
 
 /// <summary>
 /// The effects chain for one stereo stream at one sample rate:
-/// stereo width / voice out → thin (high-pass) → muffle (low-pass) → warm drive → 10-band EQ → pitch shift → 8D rotation
+/// stereo width / voice out → thin (high-pass) → muffle (low-pass) → warm drive → 10-band EQ → pitch correction (speed that keeps the pitch) → 8D rotation
 /// → echo → reverb → soft limiter. The same order as the web players, so a preset sounds alike on both.
 /// Parameters come from <see cref="EffectsEngine"/>; the processor picks up a new snapshot between blocks,
 /// so the audio thread never takes a lock. Speed (vinyl-style) is applied by <see cref="VarispeedSampleProvider"/>.
@@ -38,13 +38,9 @@ internal sealed class EffectsProcessor
 
     private readonly Freeverb _reverb;
 
-    private readonly bool _live;
-
-    /// <param name="live">A live stream (another app through the cable) cannot change speed: speed becomes pitch.</param>
-    public EffectsProcessor(EffectsEngine engine, int sampleRate, bool live = false)
+    public EffectsProcessor(EffectsEngine engine, int sampleRate)
     {
         _engine = engine;
-        _live = live;
         _rate = sampleRate;
         _reverb = new Freeverb(sampleRate);
     }
@@ -100,9 +96,8 @@ internal sealed class EffectsProcessor
                 buffer[i] = l; buffer[i + 1] = r;
             }
 
-        // 4. Pitch (tempo kept): phase vocoder per channel. Speed that keeps the pitch takes back what the speed raised;
-        // a live stream cannot change speed, so there speed becomes pitch unless the pitch is to stay.
-        float semis = s.Pitch + (_live ? (s.KeepPitch ? 0 : 12 * MathF.Log2(s.Speed)) : (s.KeepPitch ? -12 * MathF.Log2(s.Speed) : 0));
+        // 4. Pitch (tempo kept): phase vocoder per channel. Speed that keeps the pitch takes back what the speed raised.
+        float semis = s.KeepPitch ? -12 * MathF.Log2(s.Speed) : 0;
         if (Math.Abs(semis) > 0.05f)
         {
             if (_monoL.Length < frames) { _monoL = new float[frames]; _monoR = new float[frames]; }

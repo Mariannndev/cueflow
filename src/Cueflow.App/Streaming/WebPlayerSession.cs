@@ -9,6 +9,7 @@ internal sealed class WebPlayerSession
     public WebPlayerSession(StreamingService service, CoreWebView2Controller controller)
     {
         Service = service;
+        FxLimited = service.UsesDrm; // the page corrects it once it plays
         Controller = controller;
     }
 
@@ -25,7 +26,7 @@ internal sealed class WebPlayerSession
     public bool Explicit;
     /// <summary>The page's playback speed (Nightcore, Slowed): the track's time runs this much faster.</summary>
     public double Rate = 1;
-    /// <summary>EQ and reverb are on but this player's sound may not be read (protected).</summary>
+    /// <summary>This player's sound may not be read (protected): of the effects only the speed works.</summary>
     public bool FxLimited;
     public bool? Liked;
     public DateTimeOffset StartedAt, LastPlayed;

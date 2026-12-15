@@ -41,6 +41,7 @@ internal sealed class MiniPlayer : Window
 
     private const string PinGlyph = "\uE718";
     private const string MinimizeGlyph = "\uE921";
+    private const string CloseGlyph = "\uE8BB";
     private const string UnpinGlyph = "\uE77A";
 
     private static readonly Color DefaultSurfaceColor = Color.FromArgb(0xEB, 16, 17, 24);
@@ -90,6 +91,7 @@ internal sealed class MiniPlayer : Window
     private readonly Image _mascotImage;
     private readonly Button _pinButton;
     private readonly Button _minimizeButton;
+    private readonly Button _closeButton;
     private readonly TextBlock _pinGlyph;
 
     private readonly Button _prevCoverButton;
@@ -325,7 +327,21 @@ internal sealed class MiniPlayer : Window
         minimizeGlyph.SetBinding(TextBlock.ForegroundProperty, BindButtonForeground());
         _minimizeButton = CreateCircleButton(HeaderButtonSize, content: minimizeGlyph);
         _minimizeButton.Click += (_, _) => WindowState = WindowState.Minimized; // back from its taskbar button
+        _minimizeButton.Margin = new Thickness(0, 0, 3, 0);
         headerActions.Children.Add(_minimizeButton);
+        var closeGlyph = new TextBlock
+        {
+            FontFamily = IconFont,
+            FontSize = 11,
+            Text = CloseGlyph,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false,
+        };
+        closeGlyph.SetBinding(TextBlock.ForegroundProperty, BindButtonForeground());
+        _closeButton = CreateCircleButton(HeaderButtonSize, content: closeGlyph, hover: Color.FromRgb(0xE8, 0x3B, 0x4A));
+        _closeButton.Click += (_, _) => ExitRequested?.Invoke();
+        headerActions.Children.Add(_closeButton);
 
         var headerRow = new Grid { Height = HeaderButtonSize };
         headerRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -687,7 +703,7 @@ internal sealed class MiniPlayer : Window
     internal Popup VolumePopup => _volumePopup;
     internal FrameworkElement VolumePopupSurface => _volumePopupRoot;
 
-    public event Action? PlayPause, Next, Previous, StageRequested, SourceRequested, MenuRequested, Moved, HideRequested;
+    public event Action? PlayPause, Next, Previous, StageRequested, SourceRequested, MenuRequested, Moved, HideRequested, ExitRequested;
     public event Action<TimeSpan>? Seek;
     public event Action<double>? VolumeChanged;
     public event Action<bool>? LikeChanged;
@@ -1051,6 +1067,7 @@ internal sealed class MiniPlayer : Window
         SetAccessibleLabel(_stageButton, Loc.T("player.stage"));
         SetAccessibleLabel(_pinButton, Loc.T("mini.onTop"));
         SetAccessibleLabel(_minimizeButton, Loc.T("mini.minimize"));
+        SetAccessibleLabel(_closeButton, Loc.T("tray.exit"));
         SetAccessibleLabel(_seekSlider, Loc.T("player.seek"), includeTooltip: false);
         if (string.IsNullOrWhiteSpace(_rawTitle))
             _titleText.Text = Loc.T("tray.nothingPlaying");
@@ -1897,9 +1914,9 @@ internal sealed class MiniPlayer : Window
         };
     }
 
-    private static Button CreateCircleButton(double size, UIElement content)
+    private static Button CreateCircleButton(double size, UIElement content, Color? hover = null)
     {
-        Brush hoverBg = Freeze(new SolidColorBrush(Color.FromArgb(0x1C, 255, 255, 255)));
+        Brush hoverBg = Freeze(new SolidColorBrush(hover ?? Color.FromArgb(0x1C, 255, 255, 255)));
         Brush pressedBg = Freeze(new SolidColorBrush(Color.FromArgb(0x2C, 255, 255, 255)));
 
         var tpl = new ControlTemplate(typeof(Button));
@@ -1913,10 +1930,10 @@ internal sealed class MiniPlayer : Window
         bg.AppendChild(cp);
         tpl.VisualTree = bg;
 
-        var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
-        hover.Setters.Add(new Setter(Border.BackgroundProperty, hoverBg, "bg"));
-        hover.Setters.Add(new Setter(ForegroundProperty, Brushes.White));
-        tpl.Triggers.Add(hover);
+        var over = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+        over.Setters.Add(new Setter(Border.BackgroundProperty, hoverBg, "bg"));
+        over.Setters.Add(new Setter(ForegroundProperty, Brushes.White));
+        tpl.Triggers.Add(over);
 
         var pressed = new Trigger { Property = ButtonBase.IsPressedProperty, Value = true };
         pressed.Setters.Add(new Setter(Border.BackgroundProperty, pressedBg, "bg"));

@@ -57,6 +57,7 @@ internal sealed class MiniController : IDisposable
         _bar.SourceRequested += () => PlatformsMenu().IsOpen = true;
         _bar.MenuRequested += () => MainMenu().IsOpen = true;
         _bar.HideRequested += () => HideRequested?.Invoke();
+        _bar.ExitRequested += () => ExitRequested?.Invoke();
         _bar.Moved += SavePlace;
         _bar.PinChanged += on => { _config.Current.Mini.OnTop = on; _config.Save(); _config.RaiseChanged(); };
         _media.Changed += OnMediaChanged;
@@ -68,7 +69,7 @@ internal sealed class MiniController : IDisposable
     public event Action<string?>? StageRequested;
     public event Action? WindowRequested;
     public event Action<string>? SignInRequested;
-    public event Action? SettingsRequested, AccountsRequested, EffectsRequested, ClearDeskRequested, HideRequested;
+    public event Action? SettingsRequested, AccountsRequested, EffectsRequested, ClearDeskRequested, HideRequested, ExitRequested;
 
     public Window Window => _bar;
 

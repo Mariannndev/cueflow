@@ -16,6 +16,7 @@ internal static class VolumeGuard
 
     private static readonly object Gate = new();
     private static readonly Dictionary<string, Entry> Volumes = new();
+    // Older versions could send other apps through a virtual cable; a route they left behind is still undone.
     private static readonly HashSet<string> Routed = new(StringComparer.OrdinalIgnoreCase);
     private static Timer? _retry;
     private static int _retryTicks;
@@ -83,21 +84,6 @@ internal static class VolumeGuard
             Persist();
         }
     }
-
-    /// <summary>An app's output was redirected (per-app default device); undone on exit.</summary>
-    public static void RememberRoute(string processName)
-    {
-        lock (Gate)
-            if (Routed.Add(processName)) Persist();
-    }
-
-    public static void ForgetRoute(string processName)
-    {
-        lock (Gate)
-            if (Routed.Remove(processName)) Persist();
-    }
-
-    public static IReadOnlyCollection<string> RoutedApps { get { lock (Gate) return Routed.ToArray(); } }
 
     /// <summary>Restores every remembered session and route that can be reached now. Safe from any thread, any number of times.</summary>
     public static void RestoreAll()

@@ -185,7 +185,7 @@ internal sealed class WebPlayerProvider : IMediaProvider
                     Log.Info($"Web player {s.Service.Name}: '{s.Title}' went back from {lastPos:0.0} s to {s.Position:0.0} s (sound here: {s.Web.IsDocumentPlayingAudio}, page {s.Url})");
                 s.Duration = Num(m, "duration");
                 s.Rate = Num(m, "rate") is var r && r > 0 ? r : 1;
-                s.FxLimited = m["fxLimited"] is JsonValue fv && fv.TryGetValue<bool>(out var limited) && limited;
+                if (m["fxLimited"] is JsonValue fv && fv.TryGetValue<bool>(out var limited)) s.FxLimited = limited;
                 s.Volume = m["volume"] is JsonValue vv && vv.TryGetValue<double>(out var vol) ? vol : -1;
                 s.Stamp = DateTimeOffset.Now;
                 s.Playing = m["playing"] is JsonValue pv && pv.TryGetValue<bool>(out var playing) && playing;

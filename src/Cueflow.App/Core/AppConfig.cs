@@ -402,7 +402,7 @@ internal sealed class WallpaperSettings
     }
 }
 
-/// <summary>Real-time effects (Module 7). Applied to Cueflow's own playback and, through a virtual cable, to other apps.</summary>
+/// <summary>Real-time effects (Module 7). Applied to what plays in Cueflow.</summary>
 internal sealed class EffectsSettings
 {
     public bool Enabled { get; set; }
@@ -416,9 +416,6 @@ internal sealed class EffectsSettings
     /// <summary>Wet level 0…1 and room size 0…1.</summary>
     public float Reverb { get; set; }
     public float Room { get; set; } = 0.7f;
-
-    /// <summary>Pitch in semitones (−12…+12), tempo unchanged.</summary>
-    public float Pitch { get; set; }
 
     /// <summary>Speed 0.5…1.5: pitch and tempo together (vinyl style). Only for Cueflow's own playback.</summary>
     public float Speed { get; set; } = 1;
@@ -441,19 +438,12 @@ internal sealed class EffectsSettings
     public bool Karaoke { get; set; }
     public bool KeepPitch { get; set; }
 
-    /// <summary>Route other apps through Cueflow: the virtual cable render device id (e.g. "CABLE Input").</summary>
-    public string? CableDeviceId { get; set; }
-
-    /// <summary>Process names whose audio is routed through the cable while effects are on ("spotify", "chrome").</summary>
-    public List<string> RoutedApps { get; set; } = new();
-
     public bool ShowPanel { get; set; }
 
     public EffectsSettings Clone()
     {
         var c = (EffectsSettings)MemberwiseClone();
         c.Eq = (float[])Eq.Clone();
-        c.RoutedApps = RoutedApps.ToList();
         return c;
     }
 
@@ -464,7 +454,6 @@ internal sealed class EffectsSettings
         for (int i = 0; i < 10; i++) Eq[i] = Clamp(Eq[i], -12, 12, 0);
         Reverb = Clamp(Reverb, 0, 1, 0);
         Room = Clamp(Room, 0, 1, 0.7f);
-        Pitch = Clamp(Pitch, -12, 12, 0);
         Speed = Clamp(Speed, 0.5f, 1.5f, 1);
         EightDRate = Clamp(EightDRate, 0.02f, 1, 0.125f);
         Echo = Clamp(Echo, 0, 1, 0);
@@ -473,7 +462,6 @@ internal sealed class EffectsSettings
         Thin = Clamp(Thin, 0, 1, 0);
         Warmth = Clamp(Warmth, 0, 1, 0);
         Width = Clamp(Width, 0, 2, 1);
-        RoutedApps ??= new List<string>();
     }
 
     private static float Clamp(float v, float lo, float hi, float fallback) => float.IsFinite(v) ? Math.Clamp(v, lo, hi) : fallback;

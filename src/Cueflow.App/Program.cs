@@ -17,7 +17,7 @@ internal static class Program
         if (args.Length >= 4 && args[0] == "--apply-update" && int.TryParse(args[3], out var oldPid))
             return Update.Updater.Apply(args[1], args[2], oldPid, args.Length >= 5 ? args[4] : "Cueflow.exe");
 
-        // Offline effects check: Cueflow.exe --fx-render in.wav out.wav nightcore [pitch]
+        // Offline effects check: Cueflow.exe --fx-render in.wav out.wav nightcore
         if (Environment.GetEnvironmentVariable("CUEFLOW_FCE") == "1")
             AppDomain.CurrentDomain.FirstChanceException += (_, e) => Core.Log.Info($"FCE {e.Exception.GetType().Name}: {e.Exception.Message} @ {new System.Diagnostics.StackTrace(1, false).ToString().Split('\n').Take(8).Aggregate((a, b) => a + " | " + b.Trim())}");
 
@@ -36,7 +36,7 @@ internal static class Program
 
 
         if (args.Length >= 4 && args[0] == "--fx-render")
-            return Audio.Dsp.FxRender.Run(args[1], args[2], args[3], args.Length > 4 && float.TryParse(args[4], System.Globalization.CultureInfo.InvariantCulture, out var semis) ? semis : null);
+            return Audio.Dsp.FxRender.Run(args[1], args[2], args[3]);
 
         // Offline sticker check: Cueflow.exe --make-sticker photo.jpg
         if (args.Length >= 2 && args[0] == "--make-sticker")
