@@ -350,7 +350,6 @@
   "site.nothing": "Ouvrez un titre, un album ou une playlist pour l’ajouter.",
   "site.reading": "Lecture de la liste…",
   "general.lockScreen": "Lecteur sur l’écran de verrouillage (Win+L) et dans les commandes Windows",
-  "general.lockScreenArt": "Pochette en cours sur l’écran de verrouillage",
   "hotkeys.title": "Raccourcis clavier",
   "hotkeys.press": "Appuyez sur une combinaison…",
   "hotkeys.needMod": "Ajoutez Ctrl, Alt ou Win",

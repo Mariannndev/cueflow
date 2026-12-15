@@ -350,7 +350,6 @@
   "site.nothing": "在此打开歌曲、专辑或歌单以添加。",
   "site.reading": "正在读取列表…",
   "general.lockScreen": "在锁屏界面（Win+L）及 Windows 媒体控件中显示播放器",
-  "general.lockScreenArt": "使用当前歌曲封面作为锁屏背景",
   "hotkeys.title": "快捷键",
   "hotkeys.press": "请按组合键…",
   "hotkeys.needMod": "添加 Ctrl、Alt 或 Win",

@@ -208,9 +208,7 @@ internal sealed class AppHost : ApplicationContext
         _hotkeys.Apply(_config.Current.GlobalHotkeys, _config.Current.HotkeyMap);
         _lockScreen = new LockScreenPlayer(_media, _playback);
         _lockScreen.Enable(_config.Current.LockScreenPlayer);
-        _lockArt = new LockScreenArt(_media);
-        if (_config.Current.LockScreenArt) _lockArt.Enable(true);
-        else _ = LockScreenArt.RestoreAsync(); // left on by a crash
+        _ = LockScreenRestore.RunAsync(); // versions up to 0.6.4 put covers on the lock screen
         _stage.SignInRequested += SignIn;
         _stage.SettingsRequested += ShowSettings;
         _stage.AccountsRequested += ShowAccounts;
@@ -448,7 +446,6 @@ internal sealed class AppHost : ApplicationContext
     private Streaming.SoundShaper? _shaper;
     private readonly Hotkeys _hotkeys = new();
     private LockScreenPlayer? _lockScreen;
-    private LockScreenArt? _lockArt;
     private PlayLog? _plays;
 
     // ---------- words of the liked songs, fetched slowly so that the search by words knows them ----------
@@ -522,7 +519,6 @@ internal sealed class AppHost : ApplicationContext
         ApplySound();
         _hotkeys.Apply(_config.Current.GlobalHotkeys, _config.Current.HotkeyMap);
         _lockScreen?.Enable(_config.Current.LockScreenPlayer);
-        _lockArt?.Enable(_config.Current.LockScreenArt);
         Themes.Set(c.Theme);
         Loc.SetLanguage(c.Language ?? Loc.Language);
         _audio.Sensitivity = c.BassSensitivity;
@@ -701,7 +697,6 @@ internal sealed class AppHost : ApplicationContext
             _hotkeys.Dispose();
             _plays?.Dispose();
             _lockScreen?.Dispose();
-            _lockArt?.Dispose();
             _health.Dispose();
             _wordsTimer.Dispose();
             _config.Dispose();

@@ -59,15 +59,6 @@ internal static class Program
             return Stage.ClipFinderTest.Run();
 
         // Offline mixed queue check (no services, no mutex): Cueflow.exe --queue-selftest
-        // Draws the lock screen picture to a file, changing nothing: Cueflow.exe --lockart-render out.png [cover]
-        if (args.Length >= 2 && args[0] == "--lockart-render")
-        {
-            var t = new System.Threading.Thread(() => Media.LockScreenArt.Render("Сонце після півночі", "Марта Вогонь",
-                args.Length >= 3 ? File.ReadAllBytes(args[2]) : null, args[1]));
-            t.SetApartmentState(System.Threading.ApartmentState.STA);
-            t.Start(); t.Join();
-            return 0;
-        }
         if (args.Length >= 2 && args[0] == "--smtc-list")
             return Media.SmtcList.Run(args[1], args.Length >= 3 ? args[2] : null);
         if (args.Length >= 1 && args[0] == "--queue-selftest")

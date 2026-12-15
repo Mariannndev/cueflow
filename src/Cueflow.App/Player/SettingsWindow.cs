@@ -258,8 +258,7 @@ internal sealed partial class SettingsWindow : Window
             StageStyle.ToggleRow(Loc.T("sound.level"), c.Sound.Level, v => { _config.Current.Sound.Level = v; Changed(rebuild: false); }),
             StageStyle.ToggleRow(Loc.T("sound.fade"), c.Sound.Fade, v => { _config.Current.Sound.Fade = v; fade.Visibility = v ? Visibility.Visible : Visibility.Collapsed; Changed(rebuild: false); }),
             fade,
-            StageStyle.ToggleRow(Loc.T("general.lockScreen"), c.LockScreenPlayer, v => { _config.Current.LockScreenPlayer = v; Changed(rebuild: false); }),
-            StageStyle.ToggleRow(Loc.T("general.lockScreenArt"), c.LockScreenArt, v => { _config.Current.LockScreenArt = v; Changed(rebuild: false); })));
+            StageStyle.ToggleRow(Loc.T("general.lockScreen"), c.LockScreenPlayer, v => { _config.Current.LockScreenPlayer = v; Changed(rebuild: false); })));
     }
 
     /// <summary>Where Cueflow plays: the Windows default or one of the active output devices.</summary>

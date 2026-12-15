@@ -50,8 +50,6 @@ internal sealed class AppConfig
     public Dictionary<string, string> HotkeyMap { get; set; } = new();
     /// <summary>Show what Cueflow plays, with its buttons, on the lock screen and in Windows' media controls.</summary>
     public bool LockScreenPlayer { get; set; } = true;
-    /// <summary>The lock screen's picture is the cover of what plays, in Cueflow's style.</summary>
-    public bool LockScreenArt { get; set; } = true;
     /// <summary>The colour palette of the mascot and the whole interface (Themes ids), or "cover": colours follow the cover.</summary>
     public string Theme { get; set; } = Core.Themes.Cover;
     public MiniSettings Mini { get; set; } = new();
