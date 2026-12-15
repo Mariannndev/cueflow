@@ -5,12 +5,12 @@
 
 Object.assign(Words.uk, {
   stageLayout: 'Розташування', deckShape: 'Карусель', lyricSide: 'Текст пісні',
-  decks: { row: 'Рядом (як зараз)', column: 'Стовпчиком збоку', flat: 'Лежить плоско', single: 'Одна обкладинка' },
+  decks: { row: 'У ряд', column: 'Стовпчиком збоку', flat: 'Лежить плоско', single: 'Одна обкладинка' },
   sides: { center: 'По центру', left: 'Зліва', right: 'Справа', off: 'Вимкнено' },
 });
 Object.assign(Words.en, {
   stageLayout: 'Layout', deckShape: 'Carousel', lyricSide: 'Lyrics',
-  decks: { row: 'In a row (as now)', column: 'A column at the side', flat: 'Lying flat', single: 'One cover' },
+  decks: { row: 'In a row', column: 'A column at the side', flat: 'Lying flat', single: 'One cover' },
   sides: { center: 'In the middle', left: 'On the left', right: 'On the right', off: 'Off' },
 });
 
@@ -44,6 +44,7 @@ const Layout = (() => {
     const f = (text, c) => { const l = el('label', 'field'); l.append(el('span', '', text), c); return l; };
     const sel = (key, names) => {
       const s = el('select');
+      s.dataset.gallery = key;
       for (const [v, t] of Object.entries(names)) { const o = el('option', '', t); o.value = v; s.append(o); }
       s.value = key === 'side' && $('#lyrics').classList.contains('off') ? 'off' : Y[key];
       s.onchange = () => {
@@ -53,7 +54,7 @@ const Layout = (() => {
       };
       return s;
     };
-    box.append(el('h3', '', W.stageLayout), f(W.deckShape, sel('deck', W.decks)), f(W.lyricSide, sel('side', W.sides)));
+    box.append(LookCards.heading('layout', W.stageLayout), f(W.deckShape, sel('deck', W.decks)), f(W.lyricSide, sel('side', W.sides)));
   });
   apply();
   return { get deck() { return deck; } };

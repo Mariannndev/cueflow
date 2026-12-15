@@ -207,7 +207,7 @@ const Stickers = (() => {
     const box = e.detail, row = el('div', 'stickeradd');
     row.append(pill(W.stickerCut, 'i-scissors', () => post({ cmd: 'stickerAdd', cut: true })),
       pill(W.stickerPhoto, 'i-image', () => post({ cmd: 'stickerAdd', cut: false })));
-    const parts = [el('h3', '', W.stickers), row];
+    const parts = [LookCards.heading('stickers', W.stickers), row];
     if (items.length) {
       const c = el('input', 'switch');
       c.type = 'checkbox';

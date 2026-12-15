@@ -30,12 +30,13 @@ const IslandPrefs = (() => {
       o.value = v;
       where.append(o);
     }
+    where.dataset.gallery = 'island';
     where.value = now.place;
     where.disabled = !now.on;
     on.onchange = () => { send({ on: on.checked }); where.disabled = !on.checked; };
     where.onchange = () => send({ place: where.value });
     const row = (text, c) => { const l = el('label', 'field'); l.append(el('span', '', text), c); return l; };
-    box.append(el('h3', '', W.island), row(W.islandOn, on), row(W.islandPlace, where));
+    box.append(LookCards.heading('island', W.island), row(W.islandOn, on), row(W.islandPlace, where));
   });
   return { get on() { return now.on; } };
 })();

@@ -46,13 +46,20 @@ internal sealed class LyricsService
     private static readonly Regex Spaces = new(@"[^\p{L}\p{N}]+", RegexOptions.Compiled);
     private static string Plain(string s) => Spaces.Replace(s.ToLowerInvariant().Replace('ё', 'е'), " ").Trim();
 
+    private readonly Dictionary<(string, int, long), List<(string Key, string Line)>> _searchCache = new();
+    private static string IndexText(string text) => Plain(TimeTags.Replace(text, ""));
+    public void WarmIndex() => _db.SearchTexts("", 0, IndexText);
+
     /// <summary>Songs whose cached words hold <paramref name="words"/>, with the line where they stand.</summary>
     public List<(string Key, string Line)> FindByWords(string words, int max)
     {
         var want = Plain(words);
         var found = new List<(string, string)>();
         if (want.Length < 6) return found;
-        foreach (var (key, content) in _db.AllLyricsTexts())
+        var cacheKey = (want, max, _db.LyricsVersion);
+        lock (_searchCache)
+            if (_searchCache.TryGetValue(cacheKey, out var hit)) return new(hit);
+        foreach (var (key, content) in _db.SearchTexts(want, max, IndexText))
         {
             var text = TimeTags.Replace(content, "");
             if (!Plain(text).Contains(want, StringComparison.Ordinal)) continue;
@@ -61,6 +68,11 @@ internal sealed class LyricsService
             var line = lines.FirstOrDefault(l => Plain(l).Contains(want)) ?? lines.FirstOrDefault(l => Plain(l).Contains(first)) ?? "";
             found.Add((key, line));
             if (found.Count >= max) break;
+        }
+        lock (_searchCache)
+        {
+            if (_searchCache.Count >= 40) _searchCache.Clear();
+            _searchCache[cacheKey] = new(found);
         }
         return found;
     }

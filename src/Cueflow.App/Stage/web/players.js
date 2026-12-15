@@ -4,7 +4,7 @@
 Object.assign(Words.uk, {
   playerSection: 'Плеєр', playerLook: 'Вигляд',
   playerLooks: {
-    frost: 'Скло (як зараз)',
+    frost: 'Скло',
     pill: 'Капсула',
     bar: 'Смуга внизу',
     card: 'Велика картка',
@@ -15,7 +15,7 @@ Object.assign(Words.uk, {
 Object.assign(Words.en, {
   playerSection: 'Player', playerLook: 'Look',
   playerLooks: {
-    frost: 'Glass (as now)',
+    frost: 'Glass',
     pill: 'Slim capsule',
     bar: 'Bottom bar',
     card: 'Large card',
@@ -48,11 +48,12 @@ const PlayerLook = (() => {
       o.value = v;
       s.append(o);
     }
+    s.dataset.gallery = 'player';
     s.value = P.look;
     s.onchange = () => set(s.value);
     const l = el('label', 'field');
     l.append(el('span', '', W.playerLook), s);
-    box.append(el('h3', '', W.playerSection), l);
+    box.append(LookCards.heading('player', W.playerSection), l);
   });
 
   apply();

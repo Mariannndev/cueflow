@@ -126,7 +126,8 @@ const Look = (() => {
   reduced.addEventListener('change', apply);
   try { const ro = new ResizeObserver(roomSoon); ro.observe($('#clock')); ro.observe($('#dock')); } catch { }
   $('#dock')?.addEventListener('transitionend', roomSoon);
-  setInterval(room, 5000); // the panels slide, the time grows a digit
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) roomSoon(); });
+  document.fonts?.ready.then(roomSoon);
 
   function apply() {
     const c = $('#clock'), y = $('#lyrics'), K = L.clock, T = L.lyrics;
@@ -163,6 +164,7 @@ const Look = (() => {
   const field = (text, control) => { const l = el('label', 'field'); l.append(el('span', '', text), control); return l; };
   function select(part, key, options) {
     const s = el('select');
+    s.dataset.gallery = key === 'place' ? part : key;
     for (const [v, t] of options) { const o = el('option', '', t); o.value = v; s.append(o); }
     s.value = part ? L[part][key] : L[key];
     s.onchange = () => change(part, key, s.value);
@@ -171,6 +173,7 @@ const Look = (() => {
   // Fonts in groups, each name written in its own font; one the computer lacks is left out (unless it is the chosen one).
   function fontSelect(part, keys) {
     const s = el('select'), now = L[part].font;
+    s.dataset.gallery = part + 'Font';
     for (const g of ['sans', 'serif', 'hand', 'bold', 'mono']) {
       const group = el('optgroup');
       group.label = W.fontGroups[g];
@@ -221,11 +224,16 @@ const Look = (() => {
     own.value = /^#/.test(now) ? now : '#ffd37a';
     own.classList.toggle('used', /^#/.test(now));
     label(own, W.colorOwn);
-    own.oninput = () => { change(part, 'color', own.value); own.classList.add('used'); };
+    own.oninput = () => {
+      change(part, 'color', own.value);
+      own.classList.add('used');
+      for (const b of $$('button', w)) b.setAttribute('aria-pressed', false);
+    };
     w.append(dot('', '#fff', W.colorWhite), dot('cover', 'var(--accent)', W.colorCover), own);
     return w;
   }
   function render() {
+    const scroll = $('.look-body:not([hidden])', box)?.scrollTop || 0;
     const fonts = Object.keys(FONTS), B = [], K = [], T = [];
     B.push(field(W.backdropMode, select(null, 'backdrop', Object.entries(W.backdrops))), field(W.vinyl, check(null, 'vinyl')));
     K.push(field(W.clockOn, check('clock', 'on')));
@@ -237,8 +245,9 @@ const Look = (() => {
       field(W.style, select('lyrics', 'style', Object.entries(W.styles))), field(W.font, fontSelect('lyrics', fonts)), field(W.size, size('lyrics', 70, 300)),
       field(W.color, color('lyrics')), field(W.place, select('lyrics', 'place', Object.entries(W.lyricPlaces))), field(W.nextLine, check('lyrics', 'next')));
     const own = pill(W.ownText, 'i-edit', openText), full = pill(W.karaoke, 'i-text', (e) => { e.stopPropagation(); toggle(false); karaoke(true); });
-    box.replaceChildren(el('h3', '', W.backdrop), ...B, el('h3', '', W.clock), ...K, el('h3', '', W.lyrics), ...T, own, full);
+    box.replaceChildren(LookCards.heading('backdrop', W.backdrop), ...B, LookCards.heading('clock', W.clock), ...K, LookCards.heading('lyrics', W.lyrics), ...T, own, full);
     document.dispatchEvent(new CustomEvent('look-render', { detail: box })); // the parts in their own files add theirs
+    LookCards.mount(box, scroll);
   }
   function toggle(on = box.hidden) {
     if (on) render();

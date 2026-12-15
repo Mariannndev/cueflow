@@ -13,13 +13,22 @@ internal sealed class StageArt
     private byte[]? _lastBytes;
     private string? _lastUrl;
 
-    public StageArt()
+    public StageArt() => _ = Task.Run(TrimOldCovers);
+
+    private static void TrimOldCovers()
     {
         try
         {
             if (!Directory.Exists(Dir)) return;
-            foreach (var f in new DirectoryInfo(Dir).GetFiles().Where(f => f.LastWriteTimeUtc < DateTime.UtcNow.AddDays(-30)))
-                f.Delete();
+            var cutoff = DateTime.UtcNow.AddDays(-30);
+            foreach (var f in new DirectoryInfo(Dir).EnumerateFiles())
+            {
+                if (f.LastWriteTimeUtc >= cutoff || f.Extension is not (".jpg" or ".png" or ".webp")) continue;
+                var key = Path.GetFileNameWithoutExtension(f.Name);
+                if (key.Length != 24 || !key.All(Uri.IsHexDigit)) continue;
+                f.Refresh();
+                if (f.Exists && f.LastWriteTimeUtc < cutoff) f.Delete();
+            }
         }
         catch (Exception ex) { Log.Warn($"Stage covers: {ex.Message}"); }
     }
@@ -35,22 +44,45 @@ internal sealed class StageArt
     /// <summary>Cover of a catalogue image reference if it was loaded before.</summary>
     public string? Known(string? reference) => reference is null ? null : _byRef.GetValueOrDefault(reference);
 
-    /// <summary>Loads the references not seen yet; true when at least one new cover arrived.</summary>
-    public async Task<bool> LoadAsync(IEnumerable<string?> references)
+    // All callers run on the stage dispatcher. Share in-flight reads between the queue, library
+    // and search, and create a bounded number of workers instead of one waiter per album.
+    private const int Readers = 4;
+    private readonly SemaphoreSlim _slots = new(Readers, Readers);
+    private readonly Dictionary<string, Task<string?>> _pending = new();
+
+    public async Task<bool> LoadAsync(IEnumerable<string?> references, Func<bool> wanted)
     {
-        var missing = references.Where(r => !string.IsNullOrEmpty(r) && !_byRef.ContainsKey(r)).Select(r => r!).Distinct().ToList();
-        if (missing.Count == 0) return false;
-        using var gate = new SemaphoreSlim(6);
-        var loaded = await Task.WhenAll(missing.Select(async r =>
+        var missing = references.OfType<string>().Where(r => r.Length > 0 && !_byRef.ContainsKey(r)).Distinct().ToArray();
+        if (missing.Length == 0 || !wanted()) return false;
+        int next = 0;
+        bool changed = false;
+        async Task Worker()
         {
-            await gate.WaitAsync();
-            try { return (Ref: r, Url: await Task.Run(() => ImageCache.Load(r) is { Length: > 0 } b ? Save(b) : null)); }
-            catch { return (Ref: r, Url: (string?)null); }
-            finally { gate.Release(); }
-        }));
-        if (_byRef.Count > 1000) _byRef.Clear();
-        foreach (var (r, url) in loaded) _byRef[r] = url;
-        return loaded.Any(x => x.Url is not null);
+            while (next < missing.Length && wanted())
+            {
+                var key = missing[next++];
+                if (!_byRef.TryGetValue(key, out var url))
+                {
+                    if (!_pending.TryGetValue(key, out var task))
+                        _pending[key] = task = ReadAsync(key);
+                    try { url = await task; }
+                    finally { _pending.Remove(key); }
+                    if (_byRef.Count >= 8192) _byRef.Remove(_byRef.Keys.First());
+                    _byRef[key] = url;
+                }
+                changed |= url is not null;
+            }
+        }
+        await Task.WhenAll(Enumerable.Range(0, Math.Min(missing.Length, Readers)).Select(_ => Worker()));
+        return changed;
+    }
+
+    private async Task<string?> ReadAsync(string key)
+    {
+        await _slots.WaitAsync();
+        try { return await Task.Run(() => ImageCache.Load(key) is { Length: > 0 } bytes ? Save(bytes) : null); }
+        catch { return null; }
+        finally { _slots.Release(); }
     }
 
     private static string? Save(byte[] bytes)
@@ -65,9 +97,18 @@ internal sealed class StageArt
             if (!File.Exists(path))
             {
                 Directory.CreateDirectory(Dir);
-                File.WriteAllBytes(path, bytes);
+                // Several tracks may share an album. Publish the complete file at once.
+                var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                try
+                {
+                    File.WriteAllBytes(temp, bytes);
+                    try { File.Move(temp, path); }
+                    catch (IOException) when (File.Exists(path)) { }
+                }
+                finally { if (File.Exists(temp)) File.Delete(temp); }
             }
-            else File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
+            else if (File.GetLastWriteTimeUtc(path) < DateTime.UtcNow.AddDays(-1))
+                File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
             return "art/" + name;
         }
         catch (Exception ex)

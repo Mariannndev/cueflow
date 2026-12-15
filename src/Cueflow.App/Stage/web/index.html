@@ -1,9 +1,12 @@
 <!doctype html>
-<html lang="uk">
+<html lang="uk" style="/*cueflow-brand*/">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Cueflow</title><link rel="icon" href="data:,">
+<script>
+if (new URLSearchParams(location.search).has('lite')) document.documentElement.classList.add('lite');
+</script>
 <link rel="stylesheet" href="frost.css">
 <link rel="stylesheet" href="stage.css">
 <link rel="stylesheet" href="backdrop.css">
@@ -11,10 +14,23 @@
 <link rel="stylesheet" href="lyrics-styles.css">
 <link rel="stylesheet" href="extras.css">
 <link rel="stylesheet" href="players.css">
+<link rel="stylesheet" href="look-cards.css">
 </head>
 <body>
-<!-- Start: the mascot comes out of soft colour while the app gets ready (see #boot in stage.css). -->
-<div id="boot" aria-hidden="true"><div class="blobs"><i></i><i></i><i></i><i></i></div><svg class="mascot" viewBox="20 118 472 277" aria-hidden="true"><rect class="o l" x="27" y="180" width="90" height="158" rx="20"/><rect class="o r" x="395" y="180" width="90" height="158" rx="20"/><rect class="m l" x="73" y="155" width="100" height="197" rx="22"/><rect class="m r" x="339" y="155" width="100" height="197" rx="22"/><rect class="c" x="138" y="125" width="236" height="263" rx="46"/><rect class="b" x="218" y="202" width="28" height="108" rx="8"/><rect class="b" x="266" y="202" width="28" height="108" rx="8"/></svg><b class="name">Cueflow</b></div>
+<!-- Shown once per app launch. Keep the folded cards inside the face at frame zero. -->
+<div id="boot" aria-hidden="true">
+  <svg class="mascot" viewBox="20 118 472 277" aria-hidden="true">
+    <rect class="o l" x="27" y="178" width="90" height="158" rx="28"/>
+    <rect class="o r" x="395" y="178" width="90" height="158" rx="28"/>
+    <rect class="m l" x="73" y="158" width="100" height="197" rx="30"/>
+    <rect class="m r" x="339" y="158" width="100" height="197" rx="30"/>
+    <rect class="c" x="138" y="125" width="236" height="263" rx="46"/>
+    <rect class="b" x="218" y="202" width="28" height="108" rx="9"/>
+    <rect class="b eye" x="266" y="202" width="28" height="108" rx="9"/>
+    <path class="wink" d="M260 260Q280 239 300 260" fill="none" stroke-linecap="round" stroke-width="15"/>
+  </svg>
+  <b class="name">Cueflow</b>
+</div>
 <script>{ const q = new URLSearchParams(location.search); if (q.has('v') && !q.has('boot')) document.getElementById('boot').remove(); } // the start animation: once per run of the app</script>
 <!-- Icons share one grid: 24 units, drawn inside 3..21, two units thick, round ends. -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -27,6 +43,10 @@
   <symbol id="i-queueadd" viewBox="0 0 24 24"><path class="s" d="M3 6h18"/><path class="s" d="M3 12h10"/><path class="s" d="M3 18h10"/><path class="s" d="M18 12v6"/><path class="s" d="M15 15h6"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle class="s" cx="11" cy="11" r="7.5"/><path class="s" d="m20.5 20.5-4.2-4.2"/></symbol>
   <symbol id="i-text" viewBox="0 0 24 24"><path class="s" d="M4 6h16"/><path class="s" d="M8 12h8"/><path class="s" d="M6 18h12"/></symbol>
+  <symbol id="i-wave" viewBox="0 0 32 16"><path class="s" d="M1 8h5l3-4 4 10 5-12 4 9 3-3h6"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle class="s" cx="12" cy="12" r="9"/><path class="s" d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-deck" viewBox="0 0 24 24"><rect class="s" x="7" y="4" width="10" height="16" rx="2"/><path class="s" d="M3 7v10m18-10v10"/></symbol>
+  <symbol id="i-island" viewBox="0 0 24 24"><rect class="s" x="2" y="6" width="20" height="12" rx="6"/><path class="s" d="M7 11v2m3-4v6m3-4v2m3-3v4"/></symbol>
   <symbol id="i-look" viewBox="0 0 24 24"><path class="s" d="M4 7V4h16v3"/><path class="s" d="M12 4v16"/><path class="s" d="M9 20h6"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path class="s" d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
   <symbol id="i-fx" viewBox="0 0 24 24"><path class="s" d="M10 8h4"/><path class="s" d="M12 21v-9"/><path class="s" d="M12 8V3"/><path class="s" d="M17 16h4"/><path class="s" d="M19 12V3"/><path class="s" d="M19 21v-5"/><path class="s" d="M3 14h4"/><path class="s" d="M5 10V3"/><path class="s" d="M5 21v-7"/></symbol>
@@ -91,7 +111,12 @@
   <section id="carousel" tabindex="0" role="group"><div id="cards"></div></section>
 
   <aside id="queue" class="panel open">
-    <header><div id="qtabs" role="tablist"><button role="tab" data-tab="auto"></button><button role="tab" data-tab="mine"></button></div><span id="qnote"></span><button class="icon" id="qsave" hidden><svg><use href="#i-save"/></svg></button><button class="icon" id="qclear" hidden><svg><use href="#i-trash"/></svg></button><button class="icon only-narrow" data-act="queue"><svg><use href="#i-exit"/></svg></button></header>
+    <header><div id="qtabs" role="tablist"><button role="tab" data-tab="auto"></button><button role="tab" data-tab="mine"></button><button role="tab" data-tab="mix"></button></div><span id="qnote"></span><button class="icon" id="qundo" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4 3 9l5 5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button><button class="icon" id="qsave" hidden><svg><use href="#i-save"/></svg></button><button class="icon" id="qclear" hidden><svg><use href="#i-trash"/></svg></button><button class="icon only-narrow" data-act="queue"><svg><use href="#i-exit"/></svg></button></header>
+    <div id="mixbar" hidden>
+      <button class="icon" id="mixplay"><svg><use href="#i-play"/></svg></button>
+      <span id="mixinfo" aria-live="polite"></span>
+      <button class="icon" id="remix"><svg><use href="#i-shuffle"/></svg></button>
+    </div>
     <div class="listwrap"><ol id="rows"></ol></div>
     <h3 id="tileshead"></h3>
     <div id="tiles"></div>
@@ -200,12 +225,14 @@
 <script src="demo.js"></script>
 <script src="stage.js"></script>
 <script src="lists.js"></script>
+<script src="look-cards.js"></script>
 <script src="look.js"></script>
 <script src="backdrop.js"></script>
 <script src="vinyl.js"></script>
 <script src="fx.js"></script>
 <script src="sleep.js"></script>
 <script src="clips.js"></script>
+<script src="glow.js"></script>
 <script src="visual.js"></script>
 <script src="stickers.js"></script>
 <script src="layout.js"></script>

@@ -15,6 +15,60 @@ html.karaoke #clipdots { opacity: 0; pointer-events: none; }
 #bg #viz { width: 100%; height: 100%; }
 html:not([data-viz]) #viz, html[data-viz=off] #viz { display: none; }
 
+
+/* Light controls live with the existing visualizer in the Look panel. */
+#queue header { gap: 3px; padding: 0 1px 0 5px; }
+#queue header .icon { width: 23px; height: 26px; flex: none; }
+#queue header .icon svg { width: 15px; height: 15px; }
+#qundo svg { fill: none; }
+#rows .thumb:has(.badge) { overflow: visible; }
+#rows .thumb :is(img, .noart) { border-radius: inherit; }
+#rows .thumb .badge.full svg { width: 100%; height: 100%; }
+#qtabs { gap: 0; margin-left: -5px; }
+#qtabs button { padding: 0 7px; font-size: 12px; }
+#qnote { text-align: center; }
+#mixbar:not([hidden]) { display: flex; align-items: center; gap: 7px; margin: 5px 1px 9px; padding: 5px 7px;
+  border-radius: 13px; background: color-mix(in srgb, var(--accent) 10%, #ffffff05); }
+#mixinfo { flex: 1; font-size: 12px; font-weight: 600; }
+#mixbar .icon { width: 26px; height: 26px; }
+#mixbar .icon svg { width: 16px; height: 16px; }
+#mixbar #mixplay { background: var(--accent); color: #14141c; border-radius: 50%; }
+#mixbar button:disabled { opacity: .45; cursor: default; }
+#mixbar:not([hidden]) + .listwrap #rows { max-height: min(40vh, 350px); }
+#mixbar:not([hidden]) + .listwrap .row .pick { padding-right: 8px; }
+#mixbar:not([hidden]) + .listwrap .row:hover .d { opacity: 1; }
+#rows .empty .pill { display: flex; margin: 12px auto 0; }
+@media (max-width: 1120px) {
+  #qtabs button { padding: 0 5px; }
+  #queue header { gap: 1px; }
+}
+.glow-options { margin: 6px 0 10px; }
+.glow-title, .glow-check, .glow-colors { display: flex; align-items: center; justify-content: space-between; min-height: 32px; font-size: 12px; }
+.glow-title { color: var(--muted); }
+.glow-title button, .glow-colors button, .glow-gallery button {
+  appearance: none; padding: 0; border: 0; background: none; font: inherit; border-radius: 10px; cursor: pointer;
+}
+.glow-title button { color: var(--text); padding: 4px 9px; background: #ffffff0d; }
+.glow-gallery { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 6px; margin: 4px 0 9px; }
+.glow-gallery button { position: relative; display: grid; justify-items: center; gap: 1px; padding: 2px 0 6px;
+  font-size: 11px; background: #090a10ba; color: #cfd0d9; box-shadow: inset 0 0 0 1px #ffffff16; }
+.glow-gallery button canvas { width: 48px; height: 48px; }
+.glow-gallery button::before { content: ""; position: absolute; top: 19px; left: calc(50% - 7px); width: 14px; height: 14px;
+  border-radius: 4px; background: #161621; box-shadow: inset 0 0 0 1px #ffffff6b; }
+.glow-gallery button[aria-pressed=true], .glow-colors button[aria-pressed=true] {
+  background: color-mix(in srgb, var(--accent) 11%, #080912); color: white; box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.glow-options button:hover { background-color: #ffffff1a; }
+.glow-colors { gap: 12px; justify-content: start; padding: 2px 5px 8px 0; }
+.glow-colors button { padding: 6px 11px; background: #ffffff0e; }
+.glow-colors button::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%;
+  background: var(--accent); margin-right: 7px; vertical-align: -1px; }
+.glow-range { display: grid; align-items: center; grid-template-columns: 90px 1fr 36px; gap: 7px; min-height: 30px; font-size: 12px; color: #dedee6; }
+.glow-range input { width: 100%; min-width: 0; }
+.glow-range span:last-child { font-size: 11px; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+.glow-paused { display: none; color: var(--muted); font-size: 11px; margin-top: 3px; }
+html.glow-suppressed .glow-paused { display: block; }
+
 /* ---------- stickers ---------- */
 #stickers { position: fixed; inset: 0; pointer-events: none; }
 #stickers[hidden] { display: none; }

@@ -284,6 +284,7 @@ internal sealed partial class SettingsWindow : Window
         return StageStyle.Row(Loc.T("sound.device"), box, Loc.T("sound.deviceNote"));
     }
 
+    public Action? OpenDiagnostics { get; set; }
     private void BuildPerformance(StackPanel root)
     {
         root.Children.Add(StageStyle.SectionHeading(Loc.T("tray.optimized")));
@@ -297,7 +298,13 @@ internal sealed partial class SettingsWindow : Window
             _config.Current.OptimizedMode = keys[opt.SelectedIndex];
             Changed(rebuild: false);
         };
-        root.Children.Add(StageStyle.RowsCard(StageStyle.Row(Loc.T("tray.optimized"), opt)));
+        root.Children.Add(StageStyle.RowsCard(StageStyle.Row(Loc.T("tray.optimized"), opt),
+            StageStyle.ToggleRow(Loc.T("audit.game"), _config.Current.GameMode, enabled =>
+            {
+                _config.Current.GameMode = enabled;
+                Changed(rebuild: false);
+            }, Loc.T("audit.gameInfo")),
+            StageStyle.Row(Loc.T("audit.status"), StageStyle.QuietButton(Loc.T("audit.open"), () => OpenDiagnostics?.Invoke()))));
     }
 
     // ---------- lyrics & wallpaper ----------

@@ -4,8 +4,7 @@ using Cueflow.Media.Local;
 namespace Cueflow.Media.Queue;
 
 /// <summary>
-/// Cueflow's two queues: "Auto" refills itself with what fits, "Mine" holds only what the owner put there and goes
-/// round. One of them plays at a time; repeat and shuffle belong to both.
+/// Auto refills itself, Mine loops user selections, and Mix loops liked tracks across services.
 /// </summary>
 internal sealed class Queues : IDisposable
 {
@@ -20,28 +19,29 @@ internal sealed class Queues : IDisposable
         _media = media;
         Auto = new MixedQueue(media);
         Mine = new MixedQueue(media, AppFolders.In("queue.mine.json")) { Loops = true };
-        bool mine = false;
-        try { mine = File.Exists(LastPath) && File.ReadAllText(LastPath).Trim() == "mine"; } catch { }
-        Playing = mine && Mine.Current is not null ? Mine : Auto;
-        foreach (var q in new[] { Auto, Mine })
+        Mix = new MixedQueue(media, AppFolders.In("queue.mix.json")) { Loops = true };
+        var last = Auto;
+        try { if (File.Exists(LastPath)) last = Get(File.ReadAllText(LastPath).Trim()); } catch { }
+        Playing = last.Current is not null ? last : Auto;
+        foreach (var q in new[] { Auto, Mine, Mix })
         {
             q.Changed += (_, _) => Changed?.Invoke();
             q.Notice += text => Notice?.Invoke(text);
             q.Starting += () => Take(q);
         }
         ApplyRepeat();
-        if (Shuffle) { Auto.SetShuffled(true); Mine.SetShuffled(true); }
+        if (Shuffle) { Auto.SetShuffled(true); Mine.SetShuffled(true); Mix.SetShuffled(true); }
         media.Upcoming.Resume = () => Playing.ResumeAsync();
         media.Upcoming.Next = () => Playing.NextAsync();
         media.Upcoming.Previous = () => Playing.PreviousAsync();
-        // A page stays open only for the very next track: later ones get theirs loaded 45 s before their turn.
+        // Keep the next service warm. MixedQueue adjusts the lead time to recent starts.
         if (media.Web is { } web)
-            web.NeededSoon = s => Playing.IsActive && Playing.Items.Skip(Playing.CurrentIndex + 1)
-                .Concat(Playing.StartsOver ? Playing.Items : Array.Empty<Catalog.SourcedTrack>()).Take(1).Any(t => Catalog.SourcedTrack.ServiceOf(t.Source) == s);
+            web.NeededSoon = s => Playing.IsActive && Playing.Upcoming is { } next && Catalog.SourcedTrack.ServiceOf(next.Source) == s;
     }
 
     public MixedQueue Auto { get; }
     public MixedQueue Mine { get; }
+    public MixedQueue Mix { get; }
 
     /// <summary>The queue that plays, or played last.</summary>
     public MixedQueue Playing { get; private set; }
@@ -49,8 +49,8 @@ internal sealed class Queues : IDisposable
     public event Action? Changed;
     public event Action<string>? Notice;
 
-    public MixedQueue Get(string? id) => id == "mine" ? Mine : Auto;
-    public string IdOf(MixedQueue q) => ReferenceEquals(q, Mine) ? "mine" : "auto";
+    public MixedQueue Get(string? id) => id switch { "mine" => Mine, "mix" => Mix, _ => Auto };
+    public string IdOf(MixedQueue q) => q == Mine ? "mine" : q == Mix ? "mix" : "auto";
 
     private void Take(MixedQueue q)
     {
@@ -73,7 +73,7 @@ internal sealed class Queues : IDisposable
         }
     }
 
-    private void ApplyRepeat() => Auto.Repeat = Mine.Repeat = Repeat;
+    private void ApplyRepeat() => Auto.Repeat = Mine.Repeat = Mix.Repeat = Repeat;
 
     public bool Shuffle
     {
@@ -82,8 +82,7 @@ internal sealed class Queues : IDisposable
         {
             _config.Current.Player.Shuffle = value;
             _config.Save();
-            Playing.SetShuffled(value);
-            (ReferenceEquals(Playing, Auto) ? Mine : Auto).SetShuffled(value);
+            foreach (var q in new[] { Auto, Mine, Mix }) q.SetShuffled(value);
             Changed?.Invoke();
         }
     }
@@ -92,5 +91,6 @@ internal sealed class Queues : IDisposable
     {
         Auto.Dispose();
         Mine.Dispose();
+        Mix.Dispose();
     }
 }

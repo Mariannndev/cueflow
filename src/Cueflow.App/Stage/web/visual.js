@@ -14,8 +14,11 @@ Object.assign(Words.en, {
 
 const Viz = (() => {
   const N = 32;
-  const V = { scene: 'off', strength: 100, ...stored('viz', null) };
+  const V = { scene: 'off', strength: 100, ...Glow.defaults, ...stored('viz', null) };
   if (!Object.hasOwn(Words.uk.vizScenes, V.scene)) V.scene = 'off';
+  Glow.normalize(V);
+  // Strength for the other scenes remains independent when the glow is adjusted or reset.
+  V.vizStrength = clamp(Number.isFinite(V.vizStrength) ? V.vizStrength : V.strength, 40, 160);
   const cv = el('canvas');
   cv.id = 'viz';
   $('#bg').append(cv); // above the backgrounds and their shade, under the covers
@@ -34,25 +37,57 @@ const Viz = (() => {
   }
   document.addEventListener('stage-audio', (e) => frame(e.detail));
   // In the demo there is no sound: a made-up one shows what it looks like.
-  setInterval(() => {
-    if (!S.demo || V.scene === 'off' || document.hidden) return;
+  let demoTimer = 0;
+  function demoFrame() {
     const t = performance.now() / 1000, beat = (t * 2) % 1;
     frame({ level: .6, bass: .5 + .4 * Math.max(0, 1 - beat * 4), mid: .5, high: .4, pulse: beat < .1 ? 1 : 0,
       bands: Array.from({ length: N }, (_, i) => Math.max(0, .75 - i / 50 + .25 * Math.sin(t * 3 + i * .7) * Math.sin(t * 1.3 + i * .21) + (i < 4 ? .3 * Math.max(0, 1 - beat * 4) : 0))) });
-  }, 33);
+  }
+  function syncDemo() {
+    const active = S.demo && effective !== 'off' && !document.hidden && !reduced.matches;
+    if (active && !demoTimer) demoTimer = setInterval(demoFrame, 33);
+    if (!active && demoTimer) { clearInterval(demoTimer); demoTimer = 0; }
+  }
+  for (const ev of ['visibilitychange', 'stage-demo', 'stage-prefs']) document.addEventListener(ev, syncDemo);
+  reduced.addEventListener('change', syncDemo);
 
-  // Asks the app for the sound while the visualizer is on.
-  function ask() { post({ cmd: 'audio', who: 'viz', on: V.scene !== 'off' }); }
+  // Keep the saved preset intact. Only suppress a glow once a video is actually on
+  // screen. Buffering or pausing on a visible frame must not flash the effect back on.
+  const root = document.documentElement;
+  const videos = [$('#clip'), $('#localvideo'), $('#canvas')];
+  let effective;
+  function syncScene() {
+    const hidden = V.scene === 'glow' && V.hideVideo && !root.classList.contains('no-video')
+      && videos.some(layer => layer.classList.contains('on'));
+    const next = hidden ? 'off' : V.scene;
+    root.classList.toggle('glow-suppressed', hidden);
+    if (next === effective) return;
+    effective = next;
+    root.dataset.viz = next;
+    if (next !== 'glow') Glow.release();
+    size();
+    syncDemo();
+    post({ cmd: 'audio', who: 'viz', on: next !== 'off' });
+    if (next !== 'off') { readAccent(); wake(); }
+  }
+  const observeVideo = new MutationObserver(syncScene);
+  for (const layer of [...videos, root]) observeVideo.observe(layer, { attributes: true, attributeFilter: ['class'] });
 
   // ---------- drawing ----------
   function size() {
+    if (effective === 'off') {
+      if (cv.width || cv.height) cv.width = cv.height = 0;
+      if (raf) cancelAnimationFrame(raf);
+      raf = w = h = last = 0;
+      return;
+    }
     dpr = Math.min(2, devicePixelRatio || 1);
     w = innerWidth; h = innerHeight;
-    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    const x = Math.round(w * dpr), y = Math.round(h * dpr);
+    if (cv.width !== x || cv.height !== y) { cv.width = x; cv.height = y; }
   }
   addEventListener('resize', () => { size(); wake(); });
-  size();
-  function wake() { if (!raf && V.scene !== 'off' && !document.hidden) raf = requestAnimationFrame(draw); }
+  function wake() { if (!raf && effective !== 'off' && !document.hidden) raf = requestAnimationFrame(draw); }
   document.addEventListener('visibilitychange', wake);
 
   // The cover's colour as numbers (the canvas reads any CSS colour and gives it back as #rrggbb).
@@ -67,7 +102,9 @@ const Viz = (() => {
   const color = (a) => `rgba(${rgb},${a.toFixed(3)})`;
   function draw(t) {
     raf = 0;
-    if (V.scene === 'off') { g.clearRect(0, 0, cv.width, cv.height); return; }
+    if (effective === 'off') { g.clearRect(0, 0, cv.width, cv.height); return; }
+    if (document.hidden) return;
+    if (last && t - last < frameBudget(t, t - last)) { wake(); return; }
     const dt = Math.min(.1, (t - (last || t)) / 1000); last = t;
     if (t - accentAt > 1000) { accentAt = t; readAccent(); }
     const quiet = t - lastFrame > 400; // the app stopped sending: everything sinks to zero
@@ -79,10 +116,10 @@ const Viz = (() => {
       alive += now[i];
     }
     pulse *= Math.exp(-dt * 7);
-    const s = V.strength / 100;
+    const s = V.vizStrength / 100;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, w, h);
-    scenes[V.scene]?.(s);
+    scenes[effective]?.(s);
     if (alive > .01 || !quiet) raf = requestAnimationFrame(draw); // at rest: 0 fps until the next frame
   }
   // The middle cover: where the ring and the glow sit.
@@ -139,41 +176,46 @@ const Viz = (() => {
       }
       g.shadowBlur = 0;
     },
-    glow(s) {
-      const c = centre(), lows = (now[0] + now[1] + now[2] + now[3]) / 4, r = c.r * (1.3 + lows * .9 * s + pulse * .35 * s);
-      const grad = g.createRadialGradient(c.x, c.y, c.r * .6, c.x, c.y, r * 1.6);
-      grad.addColorStop(0, color(Math.min(.85, .25 + lows * .6 * s)));
-      grad.addColorStop(1, color(0));
-      g.fillStyle = grad;
-      g.fillRect(0, 0, w, h);
+    glow() {
+      const low = (now[0] + now[1] + now[2] + now[3]) / 4;
+      Glow.draw(g, V, centre(), accent, low, pulse);
     },
   };
 
   // ---------- the look panel ----------
-  function set(key, value) {
-    V[key] = value;
+  function update(patch) {
+    Object.assign(V, patch);
     store('viz', V);
-    if (key === 'scene') { ask(); document.documentElement.dataset.viz = V.scene; }
+    syncScene();
     wake();
   }
   document.addEventListener('look-render', (e) => {
-    const box = e.detail, sel = el('select');
+    const box = e.detail, sel = el('select'), section = el('section', 'viz-settings'), options = el('div');
     for (const [v, t] of Object.entries(W.vizScenes)) { const o = el('option', '', t); o.value = v; sel.append(o); }
+    sel.dataset.gallery = 'viz';
     sel.value = V.scene;
-    sel.onchange = () => { set('scene', sel.value); document.dispatchEvent(new Event('look-rerender')); };
-    const f = (text, c) => { const l = el('label', 'field'); l.append(el('span', '', text), c); return l; };
-    const part = [el('h3', '', W.viz), f(W.vizScene, sel)];
-    if (V.scene !== 'off') {
-      const r = el('input');
-      Object.assign(r, { type: 'range', min: 40, max: 160, step: 5 });
-      r.value = V.strength;
-      paint(r);
-      r.oninput = () => { paint(r); set('strength', +r.value); };
-      part.push(f(W.vizStrength, r));
+    const field = (text, control) => { const l = el('label', 'field'); l.append(el('span', '', text), control); return l; };
+    function renderOptions() {
+      options.replaceChildren();
+      if (V.scene === 'glow') options.append(Glow.panel(V, update));
+      else if (V.scene !== 'off') {
+        const r = el('input');
+        Object.assign(r, { type: 'range', min: 40, max: 160, step: 5 });
+        r.value = V.vizStrength;
+        paint(r);
+        r.oninput = () => { paint(r); update({ vizStrength: +r.value }); };
+        options.append(LookCards.range(field(W.vizStrength, r)));
+      }
     }
-    box.append(...part);
+    sel.onchange = () => {
+      update({ scene: sel.value });
+      renderOptions();
+      if (V.scene === 'glow') requestAnimationFrame(() => options.scrollIntoView({ block: 'nearest' }));
+    };
+    section.append(LookCards.heading('viz', W.viz), field(W.vizScene, sel), options);
+    box.append(section);
+    renderOptions();
   });
-  document.documentElement.dataset.viz = V.scene;
-  ask();
+  syncScene();
   return { get scene() { return V.scene; } };
 })();

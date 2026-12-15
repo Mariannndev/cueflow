@@ -22,6 +22,7 @@ internal sealed class AppConfig
     public string OptimizedMode { get; set; } = "auto";
 
     /// <summary>Settings tab opened last (0…6).</summary>
+    public bool GameMode { get; set; }
     public int SettingsTab { get; set; }
 
     /// <summary>Kick/bass reaction strength, 0.25 – 3.</summary>
@@ -74,6 +75,9 @@ internal sealed class AppConfig
     {
         Spotify ??= new SpotifySettings();
         Lyrics ??= new LyricsSettings();
+        Sound ??= new SoundSettings();
+        Mini ??= new MiniSettings();
+        Sound.FadeSeconds = double.IsFinite(Sound.FadeSeconds) ? Math.Clamp(Sound.FadeSeconds, 1, 12) : 5;
         Stage ??= new StageSettings();
         Island ??= new IslandSettings();
         if (Island.Place is not ("left" or "center" or "right")) Island.Place = "center";
@@ -119,7 +123,7 @@ internal sealed class ConfigStore : IDisposable
     private readonly SynchronizationContext? _ui = SynchronizationContext.Current;
     private FileSystemWatcher? _watcher;
     private System.Threading.Timer? _debounce;
-    private DateTime _ignoreUntil;
+    private readonly object _watchGate = new();
 
     public static string DirectoryPath { get; } =
         Core.AppFolders.Data;
@@ -131,43 +135,109 @@ internal sealed class ConfigStore : IDisposable
     /// <summary>Raised on the UI thread after the user edits the file by hand.</summary>
     public event EventHandler? Changed;
 
+    private readonly object _writeGate = new();
+    private readonly int _ownerThread = Environment.CurrentManagedThreadId;
+    private volatile bool _disposed;
+    private bool _readBlocked;
+    private string? _lastWritten;
+    public bool ReadBlocked => _readBlocked;
+
     public void Load()
     {
+        _readBlocked = false;
         Directory.CreateDirectory(DirectoryPath);
         if (!File.Exists(FilePath))
         {
-            Current = new AppConfig();
+            Current = Backup() ?? new AppConfig();
             Save();
             return;
         }
 
+        // Another program (an editor, a backup tool) may hold the file for a moment.
+        string? text = null;
+        for (int attempt = 0; text is null; attempt++)
+        {
+            try { text = File.ReadAllText(FilePath); }
+            catch (Exception ex) when (attempt < 2 && ex is IOException or UnauthorizedAccessException) { Thread.Sleep(40); }
+            catch (Exception ex)
+            {
+                Log.Warn($"Settings locked ({ex.Message}), saving disabled until recovered");
+                _readBlocked = true;
+                Current = Backup() ?? new AppConfig();
+                return;
+            }
+        }
+
+        if (Parse(text) is { } loaded)
+        {
+            Current = loaded;
+            return;
+        }
+        // Preserve a broken edit and restore the most recent valid configuration if available.
+        KeepBroken(text);
+        Current = Backup() ?? new AppConfig();
+    }
+
+    /// <summary>The settings in <paramref name="text"/>, or null when it is not a valid config.</summary>
+    private static AppConfig? Parse(string text)
+    {
         try
         {
-            var text = File.ReadAllText(FilePath);
-            Current = (JsonSerializer.Deserialize<AppConfig>(text, Json) ?? new AppConfig()).Normalized();
+            // A file holding just "null" is no config either; an empty or half-written one fails to parse.
+            return JsonSerializer.Deserialize<AppConfig>(text, Json)?.Normalized()
+                ?? throw new JsonException("the file holds no settings");
         }
         catch (Exception ex)
         {
-            // A broken hand edit must not reset the user's file silently: keep a copy, run on defaults.
-            Log.Warn($"config.json is invalid ({ex.Message}); keeping a copy and using defaults");
-            try { File.Copy(FilePath, FilePath + ".broken", overwrite: true); } catch { }
-            Current = new AppConfig();
+            Log.Warn($"config.json is invalid ({ex.Message})");
+            return null;
         }
+    }
+
+    private static void KeepBroken(string text)
+    {
+        Log.Warn("config.json: a copy of the invalid file is kept as config.json.broken");
+        try { File.WriteAllText(FilePath + ".broken", text); } catch { }
+    }
+
+    private static AppConfig? Backup()
+    {
+        try { if (File.Exists(FilePath + ".bak")) return Parse(File.ReadAllText(FilePath + ".bak")); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        return null;
     }
 
     public void Save()
     {
-        try
+        if (_ui is not null && Environment.CurrentManagedThreadId != _ownerThread)
         {
-            Directory.CreateDirectory(DirectoryPath);
-            _ignoreUntil = DateTime.UtcNow.AddSeconds(1);
-            var tmp = FilePath + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(Current.Normalized(), Json));
-            File.Move(tmp, FilePath, overwrite: true);
+            _ui.Post(_ => SaveCore(), null);
+            return;
         }
-        catch (Exception ex)
+        SaveCore();
+    }
+
+    private void SaveCore()
+    {
+        lock (_writeGate)
         {
-            Log.Error("Could not save config", ex);
+            if (_disposed || _readBlocked) return;
+            try
+            {
+                Directory.CreateDirectory(DirectoryPath);
+                var json = JsonSerializer.Serialize(Current.Normalized(), Json);
+                var tmp = FilePath + ".tmp";
+                bool exists = File.Exists(FilePath);
+                string? old = exists ? File.ReadAllText(FilePath) : null;
+                if (old == json) return;
+                File.WriteAllText(tmp, json);
+                if (exists && old is not null && Parse(old) is not null)
+                    File.Replace(tmp, FilePath, FilePath + ".bak");
+                else File.Move(tmp, FilePath, overwrite: true);
+                _lastWritten = json;
+            }
+            catch (Exception ex) { Log.Error("Could not save config", ex); }
         }
     }
 
@@ -184,33 +254,65 @@ internal sealed class ConfigStore : IDisposable
         _watcher.Changed += OnFileEvent;
         _watcher.Created += OnFileEvent;
         _watcher.Renamed += OnFileEvent;
+        if (_readBlocked) ScheduleReload(500, 0);
     }
 
     private void OnFileEvent(object sender, FileSystemEventArgs e)
     {
-        if (DateTime.UtcNow < _ignoreUntil)
-            return;
-
         // Editors fire several events per save; react once things settle.
-        _debounce?.Dispose();
-        _debounce = new System.Threading.Timer(_ =>
-        {
-            void Reload()
-            {
-                Load();
-                Log.Info("config.json reloaded");
-                Changed?.Invoke(this, EventArgs.Empty);
-            }
+        ScheduleReload(300, attempt: 0);
+    }
 
-            if (_ui is null) Reload();
-            else _ui.Post(_ => Reload(), null);
-        }, null, 300, Timeout.Infinite);
+    private void ScheduleReload(int delayMs, int attempt)
+    {
+        lock (_watchGate)
+        {
+            if (_disposed) return;
+            _debounce?.Dispose();
+            _debounce = new System.Threading.Timer(_ =>
+            {
+                if (_ui is null) Reload(attempt);
+                else _ui.Post(_ => Reload(attempt), null);
+            }, null, delayMs, Timeout.Infinite);
+        }
+    }
+
+    /// <summary>
+    /// Takes in a hand edit. Whatever goes wrong, the settings in use stay: falling back to the defaults here would
+    /// write them over the owner's file with the next save (library folders, likes, hotkeys, everything).
+    /// </summary>
+    private void Reload(int attempt)
+    {
+        if (_disposed) return;
+        if (!File.Exists(FilePath)) return; // moved away for a moment by an editor; the next save puts it back
+        string text;
+        try { text = File.ReadAllText(FilePath); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Still held by the program that writes it: look again shortly.
+            if (_readBlocked || attempt < 5) ScheduleReload(attempt < 5 ? 500 : 5000, attempt + 1);
+            else Log.Warn($"config.json could not be read ({ex.Message}); keeping the settings in use");
+            return;
+        }
+        if (!_readBlocked && text == _lastWritten) return;
+        if (Parse(text) is not { } loaded)
+        {
+            KeepBroken(text);
+            Log.Warn("config.json: keeping the settings in use until the file is fixed");
+            return;
+        }
+        _readBlocked = false;
+        _lastWritten = null;
+        Current = loaded;
+        Log.Info("config.json reloaded");
+        Changed?.Invoke(this, EventArgs.Empty);
     }
 
     public void Dispose()
     {
+        _disposed = true;
         _watcher?.Dispose();
-        _debounce?.Dispose();
+        lock (_watchGate) _debounce?.Dispose();
     }
 }
 

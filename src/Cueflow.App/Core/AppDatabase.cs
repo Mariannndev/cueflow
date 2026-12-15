@@ -53,6 +53,65 @@ internal sealed class AppDatabase : IDisposable
         }
     }
 
+    private long _lyricsVersion;
+    public long LyricsVersion => Interlocked.Read(ref _lyricsVersion);
+    private readonly object _indexGate = new();
+    private long _indexed = -1;
+    private bool _noIndex;
+
+    // Separate connection keeps large, first-run backfills off the UI connection and its lock.
+    public List<(string Key, string Content)> SearchTexts(string query, int limit, Func<string,string> plain)
+    {
+        lock (_indexGate)
+        {
+            if (_noIndex) return AllLyricsTexts();
+            try
+            {
+                var v = LyricsVersion;
+                using var db = new SqliteConnection(_db.ConnectionString);
+                db.Open();
+                using var command = db.CreateCommand();
+                if (_indexed < 0)
+                {
+                    command.CommandText = """
+                        CREATE VIRTUAL TABLE IF NOT EXISTS lyric_search USING fts5(words, stamp UNINDEXED, id UNINDEXED, tokenize='trigram');
+                        """;
+                    command.ExecuteNonQuery();
+                }
+                if (v != _indexed)
+                {
+                    db.CreateFunction<string, string>("cf_plain", plain);
+                    command.CommandText = """
+                        DELETE FROM lyric_search WHERE rowid NOT IN (SELECT rowid FROM lyrics WHERE length(content)>20);
+                        INSERT OR REPLACE INTO lyric_search(rowid,words,stamp,id)
+                        SELECT l.rowid,cf_plain(l.content),l.fetched,l.key FROM lyrics l
+                        LEFT JOIN lyric_search s ON l.rowid=s.rowid
+                        WHERE length(l.content)>20 AND (s.rowid IS NULL OR s.stamp<>l.fetched OR s.id<>l.key);
+                        """;
+                    command.ExecuteNonQuery();
+                    _indexed = v;
+                }
+                var found = new List<(string,string)>();
+                if (query.Length == 0) return found;
+                command.CommandText = """
+                    SELECT l.key,l.content FROM lyric_search JOIN lyrics l ON l.rowid=lyric_search.rowid
+                    WHERE lyric_search MATCH $words ORDER BY lyric_search.rowid LIMIT $limit
+                    """;
+                command.Parameters.AddWithValue("$words", "\"" + query.Replace("\"", "\"\"") + "\"");
+                command.Parameters.AddWithValue("$limit", limit);
+                using var rows = command.ExecuteReader();
+                while (rows.Read()) found.Add((rows.GetString(0), rows.GetString(1)));
+                return found;
+            }
+            catch (SqliteException ex)
+            {
+                if (ex.Message.Contains("no such module", StringComparison.OrdinalIgnoreCase)) _noIndex = true;
+                Log.Warn($"Lyrics index: {ex.Message}");
+                return AllLyricsTexts();
+            }
+        }
+    }
+
     public void PutLyrics(string key, string source, string? sourceId, bool synced, string content, bool chosen)
     {
         lock (_gate)
@@ -63,6 +122,7 @@ internal sealed class AppDatabase : IDisposable
                 """, ("$k", key), ("$s", source), ("$i", sourceId), ("$y", synced ? 1 : 0), ("$c", content),
                 ("$ch", chosen ? 1 : 0), ("$f", DateTime.UtcNow.ToString("O")));
             cmd.ExecuteNonQuery();
+            Interlocked.Increment(ref _lyricsVersion);
         }
     }
 
@@ -86,7 +146,7 @@ internal sealed class AppDatabase : IDisposable
 
     public void DeleteLyrics(string key)
     {
-        lock (_gate) { using var cmd = Cmd("DELETE FROM lyrics WHERE key=$k", ("$k", key)); cmd.ExecuteNonQuery(); }
+        lock (_gate) { using var cmd = Cmd("DELETE FROM lyrics WHERE key=$k", ("$k", key)); cmd.ExecuteNonQuery(); Interlocked.Increment(ref _lyricsVersion); }
     }
 
     public int GetOffset(string key)

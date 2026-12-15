@@ -33,6 +33,7 @@ internal sealed partial class StageController
     {
         bool flag = m["on"] is JsonValue v && v.TryGetValue<bool>(out var b) && b;
         var queue = _queues.Get(text("q"));
+        if (queue == _queues.Mix && cmd is "insert" or "remove" or "clear") return;
         switch (cmd)
         {
             // ---------- history and statistics ----------
@@ -61,11 +62,14 @@ internal sealed partial class StageController
                 }
                 break;
             case "remove" or "clear" when text("q") != "mine" && !QueueDrives:
-                _sentQueue = _sentTab = null; // the page took it away already: show the list as it is
+                _sentQueue = null; _sentTabs.Clear(); // the page took it away already: show the list as it is
                 _ = RefreshQueueAsync();
                 break;
             case "remove": if (number("index") is >= 0 and var gone) queue.Remove(gone); break;
-            case "clear": queue.Clear(); break;
+            case "clear":
+                if (queue == _queues.Playing && _media.IsUpcomingActive) _media.Upcoming.Clear();
+                queue.Clear();
+                break;
             case "libShuffle":
                 if (_listTracks.GetValueOrDefault(text("url") ?? "") is { Count: > 0 } all)
                 {
@@ -406,7 +410,9 @@ internal sealed partial class StageController
         bool running = _likedReads.TryGetValue(list.Url, out var read) && !read.IsCompleted;
         _sentList = null;
         SendTracks(list.Url, known, true);
-        return running ? Task.CompletedTask : _likedReads[list.Url] = Read();
+        if (running) return read!;
+        _mixReads[list.Url] = DateTime.UtcNow;
+        return _likedReads[list.Url] = Read();
 
         async Task Read()
         {
@@ -435,7 +441,8 @@ internal sealed partial class StageController
         foreach (var source in WebLibrary.Sources.Where(s => SourcedTrack.ServiceOf(s) is { } service && _web.IsConnected(service)).ToList())
         {
             if (!IsOn) { _likedChecked = false; return; }
-            await ReadLikedAsync(WebLibrary.Liked(source));
+            var list = WebLibrary.Liked(source);
+            if (!_likedReads.ContainsKey(list.Url)) await ReadLikedAsync(list);
         }
     }
 

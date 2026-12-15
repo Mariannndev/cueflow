@@ -12,7 +12,7 @@ namespace Cueflow.Media.Queue;
 /// It survives a restart down to the second. One kind never runs dry (<see cref="FindMore"/>), the owner's own
 /// (<see cref="Loops"/>) holds only what was put there and starts over after the last track. See <see cref="Queues"/>.
 /// </summary>
-internal sealed class MixedQueue : IDisposable
+internal sealed partial class MixedQueue : IDisposable
 {
     private const int KeepPlayed = 60, RefillBelow = 8;
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(500);
@@ -87,6 +87,8 @@ internal sealed class MixedQueue : IDisposable
 
     public event EventHandler? Changed;
     public event Action<string>? Notice;
+    public event Action<SourcedTrack>? Unavailable;
+    private double _loadSeconds = 6;
 
     /// <summary>Finds tracks that fit after the given one; asked when the queue gets short.</summary>
     public Func<SourcedTrack, Task<IReadOnlyList<SourcedTrack>>>? FindMore { get; set; }
@@ -147,11 +149,13 @@ internal sealed class MixedQueue : IDisposable
     {
         if (tracks.Count == 0) return Task.CompletedTask;
         bool shuffle = IsShuffled;
+        _history.Clear();
+        ContentVersion++;
         _listGen++;
         _order = null;
         _items.Clear();
         _manual.Clear();
-        _items.AddRange(tracks);
+        _items.AddRange(tracks.Select(t => t with { }));
         _listStart = 0;
         _currentIndex = Math.Clamp(startIndex, 0, _items.Count - 1);
         if (shuffle) SetShuffled(true, wholeList: true);
@@ -167,15 +171,18 @@ internal sealed class MixedQueue : IDisposable
         if (tracks.Count == 0) return Task.CompletedTask;
         if (Current is null) return ReplaceAndPlayAsync(tracks, startIndex);
         bool shuffle = IsShuffled;
+        _history.Clear();
+        ContentVersion++;
         _listGen++;
         _order = null;
         int keepTo = _currentIndex + 1, keepFrom = Math.Max(0, keepTo - 50);
         var played = _items.GetRange(keepFrom, keepTo - keepFrom);
         var waiting = _items.Skip(keepTo).Take(ManualCount).ToList();
         _items.Clear();
+        _manual.IntersectWith(waiting);
         _items.AddRange(played);
         _listStart = _items.Count;
-        _items.AddRange(tracks);
+        _items.AddRange(tracks.Select(t => t with { }));
         _currentIndex = _listStart + Math.Clamp(startIndex, 0, tracks.Count - 1);
         _items.InsertRange(_currentIndex + 1, waiting);
         if (shuffle) SetShuffled(true, wholeList: true);
@@ -191,10 +198,11 @@ internal sealed class MixedQueue : IDisposable
         index = _currentIndex;
         int gen = ++_startGen;
         _addedAfterCurrent = 0;
+        _held = null; // started by hand: whatever the sleep timer held is over
         IsActive = true;
         _lastAdvanceFromIndex = -1;
         ResetWatchState();
-        Save();
+        Save(cursorOnly: true);
         RaiseChanged();
         return StartFromIndexAsync(index, gen, at);
     }
@@ -223,6 +231,7 @@ internal sealed class MixedQueue : IDisposable
     public void AddNext(SourcedTrack track)
     {
         int at = Math.Clamp(_currentIndex + 1 + ManualCount, 0, _items.Count);
+        Remember();
         _items.Insert(at, track);
         _manual.Add(track);
         _addedAfterCurrent++;
@@ -234,6 +243,7 @@ internal sealed class MixedQueue : IDisposable
     public void PlayNext(SourcedTrack track)
     {
         int at = Math.Clamp(_currentIndex + 1, 0, _items.Count);
+        Remember();
         _items.Insert(at, track);
         _manual.Add(track);
         _addedAfterCurrent++;
@@ -244,9 +254,9 @@ internal sealed class MixedQueue : IDisposable
     /// <summary>Takes back a track added a moment ago (the "Undo" of the notice); false when it is gone already.</summary>
     public bool Withdraw(SourcedTrack track)
     {
-        int i = _items.FindIndex(t => ReferenceEquals(t, track));
+        int i = _items.FindLastIndex(t => ReferenceEquals(t, track));
         if (i < 0 || i == _currentIndex) return false;
-        _manual.Remove(track);
+        if (_history.Last?.Value.Tracks.Length == _items.Count - 1 && !_history.Last.Value.Tracks.Any(t => ReferenceEquals(t, track))) return Undo();
         Remove(i);
         return true;
     }
@@ -254,8 +264,10 @@ internal sealed class MixedQueue : IDisposable
     /// <summary>Puts <paramref name="track"/> at the place it was dropped on.</summary>
     public void Insert(SourcedTrack track, int at)
     {
+        Remember();
         at = Math.Clamp(at, 0, _items.Count);
-        _items.Insert(at, track);
+        if (at < _listStart) _listStart++;
+        _items.Insert(at, track with { });
         if (at <= _currentIndex) _currentIndex++;
         else if (at <= _currentIndex + _addedAfterCurrent) _addedAfterCurrent++;
         Save();
@@ -265,6 +277,7 @@ internal sealed class MixedQueue : IDisposable
     /// <summary>Appends <paramref name="track"/> to the end of the queue.</summary>
     public void Add(SourcedTrack track)
     {
+        Remember();
         _items.Add(track);
         Save();
         RaiseChanged();
@@ -273,6 +286,8 @@ internal sealed class MixedQueue : IDisposable
     public void AddRange(IReadOnlyList<SourcedTrack> tracks)
     {
         if (tracks.Count == 0) return;
+        tracks = tracks.Select(t => t with { }).ToArray();
+        Remember();
         if (_order is null) _items.AddRange(tracks);
         else
         {
@@ -288,7 +303,10 @@ internal sealed class MixedQueue : IDisposable
     public void Remove(int index)
     {
         if (index < 0 || index >= _items.Count) return;
+        Remember();
         bool wasCurrent = index == _currentIndex;
+        _manual.Remove(_items[index]);
+        _order?.RemoveAll(t => ReferenceEquals(t, _items[index]));
         _items.RemoveAt(index);
         if (index < _listStart) _listStart--;
 
@@ -308,6 +326,7 @@ internal sealed class MixedQueue : IDisposable
             int next = Math.Min(index, _items.Count - 1);
             if (IsActive)
             {
+                ContentVersion++;
                 _ = PlayAsync(next);
                 return;
             }
@@ -326,6 +345,7 @@ internal sealed class MixedQueue : IDisposable
     public void Move(int from, int to)
     {
         if (from < 0 || from >= _items.Count || to < 0 || to >= _items.Count || from == to) return;
+        Remember();
         var item = _items[from];
         _items.RemoveAt(from);
         _items.Insert(to, item);
@@ -346,16 +366,19 @@ internal sealed class MixedQueue : IDisposable
     public void SetShuffled(bool on, bool wholeList = false)
     {
         if (on == IsShuffled) return;
+        _history.Clear();
         if (on)
         {
             _order = _items.ToList();
             int first = Math.Min(_listStart, _currentIndex); // what played before the list stays as it was
             if (wholeList && _currentIndex > first)
             {
-                // A new list: everything is still to come, the current track goes first, the rest follows in a new order.
-                var now = _items[_currentIndex];
-                _items.RemoveAt(_currentIndex);
-                _items.Insert(first, now);
+                // A new list: everything is still to come, the current track goes first with the tracks added by hand
+                // right behind it, as before; the rest follows in a new order.
+                int count = 1 + ManualCount;
+                var now = _items.GetRange(_currentIndex, count);
+                _items.RemoveRange(_currentIndex, count);
+                _items.InsertRange(first, now);
                 _currentIndex = first;
             }
             else if (StartsOver && _currentIndex > first + 1)
@@ -408,6 +431,10 @@ internal sealed class MixedQueue : IDisposable
     /// <summary>Empties the queue and stops driving playback.</summary>
     public void Clear()
     {
+        if (_items.Count == 0) return;
+        Remember();
+        SaveCleared();
+        if (IsActive) Deactivate();
         _listGen++;
         _order = IsShuffled ? new List<SourcedTrack>() : null;
         _items.Clear();
@@ -415,6 +442,7 @@ internal sealed class MixedQueue : IDisposable
         _listStart = 0;
         _currentIndex = -1;
         IsActive = false;
+        _held = null;
         _startGen++;
         ResetWatchState();
         Save();
@@ -480,12 +508,15 @@ internal sealed class MixedQueue : IDisposable
                 var fresh = (await FindMore(seed)).Where(t => known.Add(Song(t))).Take(20).ToList();
                 if (_disposed || StartsOver || list != _listGen || _items.Count == 0) return;
                 if (fresh.Count == 0) continue;
+                _history.Clear();
                 _items.AddRange(fresh);
                 Log.Info($"MixedQueue: {fresh.Count} more after '{seed.Original.Title}'");
                 int old = _currentIndex - KeepPlayed;
                 if (old > 0)
                 {
                     _items.RemoveRange(0, old);
+                    _listStart = Math.Max(0, _listStart - old);
+                    _manual.IntersectWith(_items);
                     _currentIndex -= old;
                 }
                 Save();
@@ -542,7 +573,7 @@ internal sealed class MixedQueue : IDisposable
             if (index != _currentIndex)
             {
                 _currentIndex = index;
-                Save();
+                Save(cursorOnly: true);
                 RaiseChanged();
             }
 
@@ -554,6 +585,7 @@ internal sealed class MixedQueue : IDisposable
             SavePosition();
 
             Log.Info($"MixedQueue: starting #{index} [{item.Source}] {item.Original.Artist} — {item.Original.Title}");
+            var loadStarted = System.Diagnostics.Stopwatch.GetTimestamp();
             bool ok;
             try
             {
@@ -575,6 +607,8 @@ internal sealed class MixedQueue : IDisposable
 
             if (ok)
             {
+                if (item.Source != SourcedTrack.Local)
+                    _loadSeconds = _loadSeconds * .65 + .35 * Math.Clamp(System.Diagnostics.Stopwatch.GetElapsedTime(loadStarted).TotalSeconds, 1, 24);
                 _startedAt = DateTimeOffset.UtcNow;
                 _media?.Upcoming.Clear();
                 Log.Info($"MixedQueue: playing #{index} [{item.Source}] {item.Original.Artist} — {item.Original.Title}");
@@ -584,6 +618,7 @@ internal sealed class MixedQueue : IDisposable
             }
 
             Log.Warn($"MixedQueue: skipping #{index} [{item.Source}] '{item.Original.Title}' (start failed)");
+            if (_media is not null) Unavailable?.Invoke(item);
             if (++failures >= 2 && _media is not null)
             {
                 // Two in a row is the service or the network, not the track: stop here instead of running through the queue.
@@ -595,7 +630,7 @@ internal sealed class MixedQueue : IDisposable
             }
             Notice?.Invoke(Loc.T("queue.skipped", item.Original.Title));
             if (failures >= _items.Count) break;
-            index = After(index);
+            index = After(_currentIndex); // a library refresh may have moved the starting track
             at = default;
         }
 
@@ -680,6 +715,9 @@ internal sealed class MixedQueue : IDisposable
         var now = DateTimeOffset.UtcNow;
         var actualSource = SourcedTrack.FromSession(_media.ActiveSourceId);
         var state = _media.State;
+        // Played on after the sleep timer's pause: the next end is a real end again. A local file stops by itself at
+        // its end (it is never "playing" there), so the hold has to go now, not when the end comes.
+        if (_held is not null && state == PlayState.Playing && now - _heldSince >= HoldSettle) _held = null;
         var track = _media.Track;
         var pos = _media.Position;
         var dur = _media.Duration > TimeSpan.Zero ? _media.Duration : expected.Original.Duration;
@@ -807,13 +845,15 @@ internal sealed class MixedQueue : IDisposable
         }
     }
 
-    private int _heldAt = -1;
+    // The track itself, not its place: the places move when tracks are added, removed or the list is trimmed.
+    private SourcedTrack? _held;
     private DateTimeOffset _heldSince;
+    private static readonly TimeSpan HoldSettle = TimeSpan.FromSeconds(3);
 
     /// <summary>The sleep timer paused this track: a pause at its end is not the end of the track, the queue stays on it.</summary>
     public void HoldAtEnd()
     {
-        _heldAt = _currentIndex;
+        _held = Current;
         _heldSince = DateTimeOffset.UtcNow;
     }
 
@@ -821,11 +861,11 @@ internal sealed class MixedQueue : IDisposable
     {
         if (!IsActive || _starting || _advancing || fromIndex != _currentIndex) return;
         var now = DateTimeOffset.UtcNow;
-        if (_heldAt == fromIndex)
+        if (_held is not null && ReferenceEquals(_held, Current))
         {
             // Wait here until the owner plays it again (the page may still say "playing" for a moment after the pause).
-            if (now - _heldSince < TimeSpan.FromSeconds(3) || _media?.State != PlayState.Playing) return;
-            _heldAt = -1;
+            if (now - _heldSince < HoldSettle || _media?.State != PlayState.Playing) return;
+            _held = null;
         }
         if (_lastAdvanceFromIndex == fromIndex && (now - _lastAdvanceAt) < AdvanceDebounce) return;
 
@@ -880,7 +920,9 @@ internal sealed class MixedQueue : IDisposable
         if (SourcedTrack.ServiceOf(next.Source) is not { } service || WebLibrary.PageUrl(next) is not { } url) return;
         // A player that is already loaded turns to the page at once; loading another one waits until the end is near.
         bool loaded = web.Host.Get(service) is not null;
-        if (sinceStart < TimeSpan.FromSeconds(3) || (!loaded && left > TimeSpan.FromSeconds(45))) return;
+        double lead = Math.Clamp(8 + _loadSeconds * 3, 12, 65);
+        if (web.Host.GameMode) lead = Math.Min(lead, 12);
+        if (sinceStart < TimeSpan.FromSeconds(3) || ((!loaded || web.Host.GameMode) && left > TimeSpan.FromSeconds(lead))) return;
         _prepared = next;
         _ = SafeAsync(() => web.PrepareAsync(service, url));
     }
@@ -892,9 +934,10 @@ internal sealed class MixedQueue : IDisposable
         {
             int gen = ++_startGen;
             _currentIndex = nextIndex;
+            _held = null;
             if (_addedAfterCurrent > 0) _addedAfterCurrent--;
             ResetWatchState();
-            Save();
+            Save(cursorOnly: true);
             RaiseChanged();
             await StartFromIndexAsync(nextIndex, gen);
         }
@@ -930,26 +973,38 @@ internal sealed class MixedQueue : IDisposable
 
     private void Load()
     {
-        if (!File.Exists(FilePath)) return;
+        foreach (var path in new[] { FilePath, FilePath + ".bak" })
+        {
+            if (!File.Exists(path)) continue;
+            try
+            {
+                var data = ReadQueue(path);
+                if (data is null) continue;
+                Restore(data);
+                if (path != FilePath) Log.Warn("MixedQueue: recovered backup");
+                LoadPosition();
+                return;
+            }
+            catch (Exception ex) { Log.Warn($"Queue recovery: {ex.Message}"); }
+        }
+    }
+
+    // A stale or inaccessible checkpoint must never displace a valid, more recent queue.
+    private void LoadPosition()
+    {
         try
         {
-            var data = JsonSerializer.Deserialize<PersistedQueue>(File.ReadAllText(FilePath), Json);
-            if (data?.Items is null) return;
-            _items.Clear();
-            foreach (var it in data.Items)
-            {
-                if (it.ToTrack() is { } track) _items.Add(track);
-            }
-            if (data.Order is { } order && order.Count == _items.Count && order.All(i => i >= 0 && i < _items.Count)) _order = order.Select(i => _items[i]).ToList();
-            _currentIndex = _items.Count == 0 ? -1 : Math.Clamp(data.CurrentIndex, -1, _items.Count - 1);
-            IsActive = false;
-            if (File.Exists(PositionPath) && double.TryParse(File.ReadAllText(PositionPath), System.Globalization.CultureInfo.InvariantCulture, out var seconds))
-                SavedPosition = TimeSpan.FromSeconds(Math.Max(0, seconds));
+            if (!File.Exists(PositionPath)) return;
+            var position = File.ReadAllText(PositionPath).Split('|', 3);
+            if (position.Length == 3 && int.TryParse(position[1], out int cursor)
+                && cursor >= 0 && cursor < _items.Count && _items[cursor].Original.Id == position[2])
+                _currentIndex = cursor;
+            if ((position.Length == 1 || (position.Length == 3 && Current?.Original.Id == position[2]))
+                && double.TryParse(position[0], System.Globalization.CultureInfo.InvariantCulture, out var seconds)
+                && double.IsFinite(seconds) && seconds >= 0 && seconds < 864000)
+                SavedPosition = TimeSpan.FromSeconds(seconds);
         }
-        catch (Exception ex)
-        {
-            Log.Warn($"MixedQueue: could not load {FilePath}: {ex.Message}");
-        }
+        catch (Exception ex) { Log.Warn($"Queue position: {ex.Message}"); }
     }
 
     private int _saveGen;
@@ -959,6 +1014,8 @@ internal sealed class MixedQueue : IDisposable
     {
         CurrentIndex = _currentIndex,
         Order = SavedOrder(),
+        ListStart = _listStart,
+        Manual = _manual.Count == 0 ? null : Enumerable.Range(0, _items.Count).Where(i => _manual.Contains(_items[i])).ToList(),
         Items = _items.Select(SavedTrack.From).ToList(),
     };
 
@@ -966,9 +1023,15 @@ internal sealed class MixedQueue : IDisposable
     /// Writes the queue. The snapshot is taken here; turning it into JSON and onto the disk happens off the UI thread,
     /// and when several saves come quickly only the newest is written. Without a player (the self-test) it is written at once.
     /// </summary>
-    private void Save()
+    private int _savedVersion = -1;
+    public int ContentVersion { get; private set; }
+
+    private void Save(bool cursorOnly = false)
     {
+        if (!cursorOnly) ContentVersion++;
+        if (cursorOnly && _media is not null && _savedVersion == ContentVersion) return;
         var payload = Snapshot();
+        _savedVersion = ContentVersion;
         if (_media is null) { Write(payload); return; }
         int gen = Interlocked.Increment(ref _saveGen);
         _ = Task.Run(() => { lock (_saveLock) { if (gen == Volatile.Read(ref _saveGen)) Write(payload); } });
@@ -982,7 +1045,8 @@ internal sealed class MixedQueue : IDisposable
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             var tmp = FilePath + ".tmp";
             File.WriteAllText(tmp, JsonSerializer.Serialize(payload, Json));
-            File.Move(tmp, FilePath, overwrite: true);
+            if (File.Exists(FilePath)) File.Replace(tmp, FilePath, FilePath + ".bak");
+            else File.Move(tmp, FilePath);
         }
         catch (Exception ex)
         {
@@ -996,7 +1060,8 @@ internal sealed class MixedQueue : IDisposable
         if (_order is null) return null;
         var place = new Dictionary<SourcedTrack, int>(ReferenceEqualityComparer.Instance);
         for (int i = 0; i < _order.Count; i++) place.TryAdd(_order[i], i);
-        return Enumerable.Range(0, _items.Count).OrderBy(i => place.GetValueOrDefault(_items[i], int.MaxValue)).ToList();
+        // Entries inserted after shuffling have no original position. Keep them with their predecessor.
+        return Enumerable.Range(0, _items.Count).Where(i => place.ContainsKey(_items[i])).OrderBy(i => place[_items[i]]).ToList();
     }
 
     private string PositionPath => FilePath + ".position";
@@ -1004,7 +1069,12 @@ internal sealed class MixedQueue : IDisposable
     private void SavePosition()
     {
         _positionSavedAt = DateTimeOffset.UtcNow;
-        try { File.WriteAllText(PositionPath, SavedPosition.TotalSeconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)); }
+        try
+        {
+            var text = SavedPosition.TotalSeconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+            File.WriteAllText(PositionPath + ".tmp", $"{text}|{_currentIndex}|{Current?.Original.Id}");
+            File.Move(PositionPath + ".tmp", PositionPath, true);
+        }
         catch (Exception ex) { Log.Warn($"MixedQueue: position not saved: {ex.Message}"); }
     }
 
@@ -1044,6 +1114,9 @@ internal sealed class MixedQueue : IDisposable
     {
         public int CurrentIndex { get; set; } = -1;
         public List<int>? Order { get; set; }
+        public List<int>? Manual { get; set; }
+        public int ListStart { get; set; }
+        public double Position { get; set; }
         public List<SavedTrack> Items { get; set; } = new();
     }
 
@@ -1218,6 +1291,18 @@ internal sealed class MixedQueue : IDisposable
             q.SetShuffled(false);
             Check("shuffle", mixed && q.Items.SequenceEqual(many) && q.CurrentIndex == 5);
 
+            // 12b. Shuffled, a list started from its middle: the tracks added by hand still come right after it
+            q.ReplaceAndPlayAsync(new[] { a, b }, 0).GetAwaiter().GetResult();
+            q.SetShuffled(true);
+            q.AddNext(c);
+            q.AddNext(d);
+            q.PlayListAsync(many, 7).GetAwaiter().GetResult();
+            int at = q.CurrentIndex;
+            bool handFirst = q.Current == many[7] && q.Count == 1 + 2 + many.Count
+                && q.Items[at + 1] == c && q.Items[at + 2] == d && q.ManualCount == 2;
+            q.SetShuffled(false);
+            Check("shuffle_list_keeps_added", handFirst);
+
             // 13. Repeat all and the owner's queue start over; previous goes round as well
             q.ReplaceAndPlayAsync(new[] { a, b }, 1).GetAwaiter().GetResult();
             q.Repeat = RepeatMode.All;
@@ -1236,6 +1321,80 @@ internal sealed class MixedQueue : IDisposable
                 Check("mine_loops_unfilled", mine.Current == a && mine.Count == 2 && mine.IsActive);
             }
 
+            var youtube = new SourcedTrack(SourcedTrack.YouTubeMusic, a.Original with { Id = "yt1", Title = "Track E" });
+            var copy = new SourcedTrack(SourcedTrack.SoundCloud, a.Original with { Id = "copy", Duration = TimeSpan.FromSeconds(184) });
+            var live = copy with { Original = copy.Original with { Id = "live", Duration = TimeSpan.FromSeconds(300) } };
+            var likes = new[] { a, b, youtube, d, b, copy, live };
+            using (var mix = new MixedQueue(null, tmp + ".mix", _ => Task.FromResult(true)) { Loops = true })
+            {
+                mix.SetLikedMix(likes, false);
+                Check("mix_combines_without_starting", !mix.IsActive && mix.Current is null && mix.Count == 5
+                    && mix.Items.Select(t => t.Source).Distinct().Count() == 3 && mix.Items.Contains(live));
+                var before = mix.Items.ToArray();
+                mix.SetLikedMix(likes, false);
+                Check("mix_stable_refresh", mix.Items.SequenceEqual(before));
+                mix.SetLikedMix(likes, true);
+                Check("mix_shuffle", !mix.Items.SequenceEqual(before) && mix.Items.ToHashSet().SetEquals(before));
+                mix.PlayAsync(3).GetAwaiter().GetResult();
+                var now = mix.Current;
+                mix.SetLikedMix(likes, true);
+                Check("mix_keeps_playing", mix.IsActive && mix.Current == now && mix.CurrentIndex == 0);
+                mix.PlayAsync(4).GetAwaiter().GetResult();
+                mix.NextAsync().GetAwaiter().GetResult();
+                Check("mix_loops", mix.Current == now && mix.Count == 5);
+                using var restart = new MixedQueue(null, tmp + ".mix");
+                Check("mix_resume", restart.Current?.Original.Id == now?.Original.Id && restart.Count == 5);
+            }
+
+            // Regression checks: restoring a list, its manual range, and undo with duplicate songs.
+            q.ReplaceAndPlayAsync(new[] { a, b }, 0).GetAwaiter().GetResult();
+            q.AddNext(c);
+            using (var saved = new MixedQueue(null, tmp))
+            {
+                saved.AddNext(d);
+                Check("manual_restart", saved.ManualCount == 2 && saved.Items.SequenceEqual(new[] { a, c, d, b }));
+            }
+            q.AddNext(d);
+            q.AddNext(c);
+            Check("undo_last_duplicate", q.Withdraw(c) && q.Items.SequenceEqual(new[] { a, c, d, b }));
+            q.Move(2, 1);
+            Check("undo_move", q.Undo() && q.Items.SequenceEqual(new[] { a, c, d, b }));
+            q.Remove(1);
+            Check("undo_remove", q.Undo() && q.Items.SequenceEqual(new[] { a, c, d, b }));
+            q.ReplaceAndPlayAsync(new[] { a, b }, 1).GetAwaiter().GetResult();
+            q.PlayListAsync(new[] { c, d }, 1).GetAwaiter().GetResult();
+            using (var saved = new MixedQueue(null, tmp) { Repeat = RepeatMode.All })
+                Check("repeat_boundary", saved.Upcoming == c);
+            q.Clear();
+            using (var saved = new MixedQueue(null, tmp))
+                Check("undo_clear_restart", saved.Undo() && saved.Current == d && saved.Count == 4);
+            q.ReplaceAndPlayAsync(new[] { a, b, c }, 0).GetAwaiter().GetResult();
+            q.SetShuffled(true);
+            q.PlayNext(d);
+            using (var saved = new MixedQueue(null, tmp))
+            {
+                saved.SetShuffled(false);
+                Check("unshuffle_insert_restart", saved.Items.SequenceEqual(new[] { a, d, b, c }));
+            }
+
+            int beforeVersion = q.ContentVersion;
+            q.SetShuffled(false);
+            q.ReplaceAndPlayAsync(new[] { a, b }, 0).GetAwaiter().GetResult();
+            int firstList = q.ContentVersion;
+            q.NextAsync().GetAwaiter().GetResult();
+            bool sameVersion = firstList == q.ContentVersion;
+            q.PlayListAsync(new[] { c, d }, 0).GetAwaiter().GetResult();
+            Check("cursor_and_content_versions", firstList != beforeVersion && sameVersion && q.ContentVersion != firstList);
+            File.WriteAllText(tmp + ".position", "27.5|3|" + d.Original.Id);
+            using (var saved = new MixedQueue(null, tmp))
+                Check("resume_after_interruption", saved.Current == d && saved.SavedPosition == TimeSpan.FromSeconds(27.5));
+            File.WriteAllText(tmp + ".position", "14|2|wrong-song");
+            using (var saved = new MixedQueue(null, tmp))
+                Check("ignore_wrong_checkpoint", saved.Current == c && saved.SavedPosition == TimeSpan.Zero);
+            File.Copy(tmp, tmp + ".bak", true);
+            File.WriteAllText(tmp, "{ damaged");
+            using (var saved = new MixedQueue(null, tmp))
+                Check("recover_queue_backup", saved.Current == c && saved.Count == 4);
             // 14. Clear
             q.Clear();
             using var afterClear = new MixedQueue(null, tmp);
@@ -1247,7 +1406,7 @@ internal sealed class MixedQueue : IDisposable
         }
         finally
         {
-            foreach (var f in new[] { tmp, tmp + ".position", tmp + ".mine", tmp + ".mine.position" }) try { File.Delete(f); } catch { }
+            foreach (var f in new[] { tmp, tmp + ".mine", tmp + ".mix" }.SelectMany(p => new[] { p, p + ".position", p + ".bak", p + ".cleared" })) try { File.Delete(f); } catch { }
         }
 
         Console.WriteLine(failed == 0 ? "ALL CHECKS PASSED" : $"{failed} CHECK(S) FAILED");

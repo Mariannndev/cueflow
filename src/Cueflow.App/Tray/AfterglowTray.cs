@@ -103,10 +103,11 @@ internal sealed class AfterglowTray : IDisposable
     {
         _optimized = PowerSaver.ShouldOptimize(_config.Current);
         _timer.Interval = 1000 / (_optimized ? FpsOptimized : FpsNormal);
+        UpdateTimer();
     }
 
     private bool ShouldAnimate =>
-        !_suspended && _config.Current.TrayAnimation && _media.State == PlayState.Playing;
+        !_suspended && !_config.Current.GameMode && _config.Current.TrayAnimation && _media.State == PlayState.Playing;
 
     private void UpdateTimer()
     {

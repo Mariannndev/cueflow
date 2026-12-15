@@ -17,7 +17,7 @@ internal sealed partial class StageController
     /// <summary>What plays behind the stage: "clip" (a music video when there is one) or the page's own background.</summary>
     private string _backdrop = "clip";
 
-    private bool VideosWanted => _backdrop == "clip" && _config.Current.Stage.MusicVideo && _wallpaper.Active is null;
+    private bool VideosWanted => !_config.Current.GameMode && _backdrop == "clip" && _config.Current.Stage.MusicVideo && _wallpaper.Active is null;
 
     private void ReadBackdrop()
     {
@@ -44,6 +44,8 @@ internal sealed partial class StageController
         if (mine != _choicesRequest || request != _clipRequest || _window is null) return;
         // A song known to have no video of its own is not searched again: the artist's videos are the choices.
         var song = _finder.Cached(track.Artist, track.Title) == "" ? Array.Empty<ClipCandidate>() : await _finder.SearchAsync(track.Artist, track.Title, _media.Duration);
+        if (mine != _choicesRequest || request != _clipRequest || _window is null || !VideosWanted) return;
+        if (song.Count == 0 && !_finder.Answered(track.Artist, track.Title)) return;
         var other = await _finder.ArtistVideosAsync(track.Artist);
         if (mine != _choicesRequest || request != _clipRequest) return;
         var list = song.Take(4).Concat(other.Where(o => song.All(s => s.VideoId != o.VideoId)).Take(4)).ToList();

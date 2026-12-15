@@ -316,9 +316,43 @@ internal sealed class Updater : IDisposable
                 catch { }
             }
         }
-        try { Process.Start(new ProcessStartInfo(Path.Combine(to, start)) { UseShellExecute = true, WorkingDirectory = to, ArgumentList = { "--updated" } }); }
-        catch (Exception ex) { Write($"restart failed: {ex.Message}"); }
+        Restart(Path.Combine(to, start), to, Write);
         return 0;
+    }
+
+    /// <summary>
+    /// Starts the updated app as the owner runs it. This copy may run as administrator (asked for to write under
+    /// Program Files), and a program it starts would too: the browser bridge and drag and drop from Explorer would not
+    /// reach it. Explorer starts the app for it then, with the owner's ordinary rights.
+    /// </summary>
+    private static void Restart(string exe, string dir, Action<string> write)
+    {
+        if (IsElevated())
+        {
+            try
+            {
+                using var shell = Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"))
+                {
+                    UseShellExecute = false,
+                    ArgumentList = { exe },
+                });
+                write("restarted through Explorer (this copy runs as administrator)");
+                return;
+            }
+            catch (Exception ex) { write($"restart through Explorer failed: {ex.Message}; starting it directly"); }
+        }
+        try { Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = dir, ArgumentList = { "--updated" } }); }
+        catch (Exception ex) { write($"restart failed: {ex.Message}"); }
+    }
+
+    private static bool IsElevated()
+    {
+        try
+        {
+            using var id = System.Security.Principal.WindowsIdentity.GetCurrent();
+            return new System.Security.Principal.WindowsPrincipal(id).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+        }
+        catch { return false; }
     }
 
     private static void Retry(Action a)

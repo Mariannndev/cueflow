@@ -12,6 +12,9 @@ internal sealed record Theme(string Id, string Name, Color Main, Color Mid, Colo
     /// <summary>The dark surface the app's panels are tinted with: the palette's own background, or a deep shade of it when that is light.</summary>
     public Color Surface => LightBack ? Mix(Darkest, Color.FromRgb(10, 10, 14), 0.78) : Back;
 
+    // The native window, WebView2 and the launch page share this base, even before the first message.
+    public Color LaunchSurface => Mix(Surface, Color.FromRgb(6, 8, 15), .75);
+
     /// <summary>The colour that marks things on the dark UI: the brightest tone, so it reads on dark panels.</summary>
     public Color Accent => new[] { Main, Mid, Deep }.OrderByDescending(Luma).First();
 

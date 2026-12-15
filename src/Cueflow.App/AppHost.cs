@@ -66,6 +66,7 @@ internal sealed class AppHost : ApplicationContext
         _config.Watch();
         Loc.Initialize(_config.Current.Language);
         Themes.Set(_config.Current.Theme);
+        _webPlayers.WarmUp();
         AppIcon.Apply(); // the windows and shortcuts in the palette's colours
         var c = _config.Current;
 
@@ -152,8 +153,7 @@ internal sealed class AppHost : ApplicationContext
             }
             return likedIndex.Contains(Playback.LikeKey(title, artist));
         };
-        if (c.Player.LibraryPaths.Count > 0)
-            _ = library.AddAsync(c.Player.LibraryPaths.ToList());
+        var startupFolders = c.Player.LibraryPaths.ToList();
 
         // Lyrics and video wallpapers.
         var ui = TaskScheduler.FromCurrentSynchronizationContext();
@@ -162,6 +162,18 @@ internal sealed class AppHost : ApplicationContext
             // The services' pages can only be read on this thread.
             FromServices = (q, cancel) => Task.Factory.StartNew(() => LyricsFromServicesAsync(q), cancel, TaskCreationOptions.None, ui).Unwrap(),
             ReadPage = (url, script, cancel) => Task.Factory.StartNew(() => _webPlayers.ReadPageAsync(url, script, TimeSpan.FromSeconds(15)), cancel, TaskCreationOptions.None, ui).Unwrap(),
+        });
+        // Let the last song and the stage take priority over indexing the whole library.
+        _ = Task.Delay(1200).ContinueWith(async _ =>
+        {
+            if (startupFolders.Count > 0 && !_config.ReadBlocked)
+                try { await library.AddAsync(startupFolders); } catch (Exception ex) { Log.Warn($"Library: {ex.Message}"); }
+        }, ui).Unwrap();
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(4000);
+            if (_config.Current.LyricsEnabled && !_config.Current.GameMode)
+                Safe.Run("Lyrics index", _lyrics.Service.WarmIndex);
         });
         _wallpaper = new WallpaperController(_config, _media, _db);
 
@@ -190,6 +202,8 @@ internal sealed class AppHost : ApplicationContext
         _stage.Canvas = () => webPlayers.Canvas;
         _wordsTimer.Tick += (_, _) => _ = PrefetchWordsAsync();
         _wordsTimer.Start();
+        _health.Tick += (_, _) => Safe.Run("Audio check", CheckSound);
+        _health.Start();
         _hotkeys.Pressed += OnHotkey;
         _hotkeys.Apply(_config.Current.GlobalHotkeys, _config.Current.HotkeyMap);
         _lockScreen = new LockScreenPlayer(_media, _playback);
@@ -225,7 +239,8 @@ internal sealed class AppHost : ApplicationContext
         _ = Task.Delay(2500).ContinueWith(_ => Core.Safe.Run("Prepare last track", () => _queues.Playing.PrepareCurrent()), TaskScheduler.FromCurrentSynchronizationContext());
         // Cueflow always opens as a window: the whole screen is only ever chosen by hand, for this run.
         if (!c.Stage.Window) { c.Stage.Window = true; _config.Save(); }
-        _ = Task.Delay(150).ContinueWith(_ => _stage.Set(true), TaskScheduler.FromCurrentSynchronizationContext()); // the start animation covers the rest
+        // Let the message loop open the stage as soon as the host has finished constructing.
+        SynchronizationContext.Current!.Post(_ => Safe.Run("Open stage", () => _stage.Set(true)), null);
         // Launched again (the shortcut, the Start menu): the window comes back.
         if (Program.ShowSignal is { } signal)
         {
@@ -261,7 +276,7 @@ internal sealed class AppHost : ApplicationContext
         _router.Apply();
 
         // First run: Cueflow.lnk on the desktop and in the Start menu (once; deleting them later is respected).
-        if (options.DiagSeconds is null && !_config.Current.ShortcutCreated)
+        if (options.DiagSeconds is null && !_config.ReadBlocked && !_config.Current.ShortcutCreated)
         {
             try
             {
@@ -271,6 +286,7 @@ internal sealed class AppHost : ApplicationContext
             }
             catch (Exception ex) { Log.Warn($"First-run shortcut: {ex.Message}"); }
         }
+        if (options.DiagSeconds is null && !_config.ReadBlocked) WindowsIntegration.RepairShortcuts();
         WindowsIntegration.RefreshAutostart();
 
         // Diagnostics / scripting: play a file or folder straight away (not added to the saved library).
@@ -345,6 +361,36 @@ internal sealed class AppHost : ApplicationContext
         _effectsWindow.Show();
     }
 
+    private readonly SynchronizationContext? _uiContext = SynchronizationContext.Current;
+    private bool _sessionSuspended;
+    private readonly System.Windows.Forms.Timer _health = new() { Interval = 2000 };
+    private int _silentSamples;
+    private string? _warnedTrack;
+    private StatusWindow? _status;
+    private void CheckSound()
+    {
+        if (_config.Current.GameMode && _status is null) { _silentSamples = 0; return; }
+        bool playing = !_sessionSuspended && !_media.IsUpcomingActive && _media.State == PlayState.Playing &&
+                       _config.Current.Player.Volume > 0 && _media.Position.TotalSeconds > 2 && _media.Track is not null;
+        _silentSamples = playing && _audio.GetFrame().IsIdle ? _silentSamples + 1 : 0;
+        if (_silentSamples < 6 || _media.Track?.Key == _warnedTrack) return;
+        _warnedTrack = _media.Track?.Key;
+        Log.Warn("Player active but no signal on the monitored audio output");
+        _stage?.AudioWarning();
+    }
+
+    private void ShowDiagnostics()
+    {
+        if (_status is not null) { _status.Activate(); return; }
+        _status = new StatusWindow(_webPlayers, () => (_stage?.DisplayFps, _audio.CurrentDeviceName, _silentSamples >= 6), _config)
+        {
+            Owner = _settings
+        };
+        _status.Closed += (_, _) => { _stage?.MeasureFrames(false); _status = null; };
+        _status.Show();
+        _stage?.MeasureFrames(true);
+    }
+
     private void ShowSettings()
     {
         if (_settings is { IsLoaded: true })
@@ -353,6 +399,7 @@ internal sealed class AppHost : ApplicationContext
             return;
         }
         _settings = new SettingsWindow(_config, _spotify, _license, _updater, () => _ = InstallUpdateAsync(), _webPlayers);
+        _settings.OpenDiagnostics = ShowDiagnostics;
         System.Windows.Forms.Integration.ElementHost.EnableModelessKeyboardInterop(_settings);
         _settings.Closed += (_, _) => _settings = null;
         _settings.Show();
@@ -416,7 +463,7 @@ internal sealed class AppHost : ApplicationContext
 
     private async Task PrefetchWordsAsync()
     {
-        if (_wordsBusy || !_config.Current.LyricsEnabled) return;
+        if (_wordsBusy || !_config.Current.LyricsEnabled || _config.Current.GameMode) return;
         _wordsBusy = true;
         try
         {
@@ -428,12 +475,13 @@ internal sealed class AppHost : ApplicationContext
                     .ToList();
             }
             // Songs already known cost nothing: go on to the first one that needs asking.
-            while (_wordsTodo.Count > 0)
+            int budget = 64;
+            while (_wordsTodo.Count > 0 && budget-- > 0)
             {
                 var t = _wordsTodo[^1];
                 _wordsTodo.RemoveAt(_wordsTodo.Count - 1);
                 using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-                if (await _lyrics.Service.PrefetchAsync(t.Original.Artist, t.Original.Title, t.Original.Duration, cancel.Token)) break;
+                if (await Task.Run(() => _lyrics.Service.PrefetchAsync(t.Original.Artist, t.Original.Title, t.Original.Duration, cancel.Token))) break;
             }
         }
         catch (Exception ex) { Log.Info($"Words prefetch: {ex.Message}"); }
@@ -497,6 +545,9 @@ internal sealed class AppHost : ApplicationContext
     private void ApplyPower()
     {
         _tray.RefreshPowerMode();
+        _webPlayers.GameMode = _config.Current.GameMode;
+        _wallpaper.Suspended = _sessionSuspended || _config.Current.GameMode;
+        _stage?.RefreshPower();
     }
 
     private void OnSessionSwitch(object? sender, SessionSwitchEventArgs e)
@@ -510,11 +561,12 @@ internal sealed class AppHost : ApplicationContext
         if (suspend is bool s)
         {
             _tray.SetSuspended(s);
-            _wallpaper.Suspended = s;
+            _sessionSuspended = s;
+            _wallpaper.Suspended = s || _config.Current.GameMode;
         }
     }
 
-    private void OnPowerModeChanged(object? sender, PowerModeChangedEventArgs e) => ApplyPower();
+    private void OnPowerModeChanged(object? sender, PowerModeChangedEventArgs e) => _uiContext?.Post(_ => ApplyPower(), null);
 
     private void OnDisplayChanged(object? sender, EventArgs e)
     {
@@ -654,6 +706,7 @@ internal sealed class AppHost : ApplicationContext
             _plays?.Dispose();
             _lockScreen?.Dispose();
             _lockArt?.Dispose();
+            _health.Dispose();
             _wordsTimer.Dispose();
             _config.Dispose();
             _db.Dispose();

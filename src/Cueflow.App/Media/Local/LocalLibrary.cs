@@ -30,7 +30,7 @@ internal sealed class LocalLibrary
 
     private readonly object _gate = new();
     private readonly Dictionary<string, LocalTrack> _tracks = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, byte[]?> _coverCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly CoverCache _coverCache = new(32 * 1024 * 1024, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Raised (on a worker thread) after tracks were added.</summary>
     public event EventHandler? Changed;
@@ -135,8 +135,7 @@ internal sealed class LocalLibrary
 
         lock (_gate)
         {
-            if (_coverCache.Count > 400) _coverCache.Clear();
-            _coverCache[path] = bytes;
+            _coverCache.Put(path, bytes);
         }
         return bytes;
     }

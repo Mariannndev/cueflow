@@ -88,6 +88,32 @@ internal static class WindowsIntegration
         }
     }
 
+    // Repair only existing, broken Cueflow shortcuts. An intentionally deleted shortcut stays deleted.
+    public static void RepairShortcuts()
+    {
+        foreach (var path in new[] { DesktopShortcutPath, StartMenuShortcutPath })
+        {
+            if (!File.Exists(path)) continue;
+            try
+            {
+                var link = (IShellLinkW)new ShellLink();
+                try
+                {
+                    ((IPersistFile)link).Load(path, 0);
+                    var target = new StringBuilder(2048);
+                    link.GetPath(target, target.Capacity, IntPtr.Zero, 4);
+                    var file = Path.GetFileName(target.ToString());
+                    if (File.Exists(target.ToString()) ||
+                        !(file.Equals("Cueflow.exe", StringComparison.OrdinalIgnoreCase) ||
+                          (file.StartsWith("Cueflow-", StringComparison.OrdinalIgnoreCase) && file.EndsWith("-win-x64.exe", StringComparison.OrdinalIgnoreCase)))) continue;
+                }
+                finally { Marshal.ReleaseComObject(link); }
+                WriteShortcut(path);
+            }
+            catch (Exception ex) { Log.Warn($"Shortcut repair: {ex.Message}"); }
+        }
+    }
+
     // ---------- start with Windows ----------
 
     public static bool StartsWithWindows

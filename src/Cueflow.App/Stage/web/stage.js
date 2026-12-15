@@ -16,7 +16,7 @@ const Words = {
     covers: 'Обкладинки. Стрілки й колесо гортають, Enter або кнопка запускає', demo: 'Деморежим, без звуку', placeholder: 'Трек або виконавець', searching: 'Шукаю…', nothing: 'Нічого не знайдено',
     empty: 'Черга порожня. Знайдіть трек через пошук.', emptyMine: 'Тут лише те, що додасте ви. Перетягніть трек з бібліотеки чи пошуку або натисніть «+». Після останнього треку черга почнеться спочатку.', auto: 'Авто', mine: 'Моя', remove: 'Прибрати', clear: 'Очистити мою чергу', savePl: 'Зберегти як плейлист',
     myPlaylists: 'Мої плейлисти', newPlaylist: 'Новий плейлист', edit: 'Змінити', plName: 'Назва', cover: 'Обкладинка', coverFirst: 'Обкладинка першого треку', coverOwn: 'Моя картинка', upload: 'Завантажити свою картинку', badPicture: 'Не вдалося прочитати цю картинку', fromMine: 'Покласти треки з моєї черги', save: 'Зберегти', cancel: 'Скасувати', sure: 'Точно прибрати?', ownEmpty: 'Поки порожньо. Перетягніть сюди треки.', shuffleList: 'Грати впереміш', allToMine: 'Усе в мою чергу',
-    shuffle: 'Перемішати', repeat: { off: 'Повтор вимкнено', all: 'Повторювати все', one: 'Повторювати трек' }, window: 'Звичайне вікно', minimize: 'Згорнути', full: 'На весь екран', look: 'Годинник і текст: вигляд', karaoke: 'Текст на весь екран', exportList: 'Зберегти у файл', importList: 'Відкрити з файлу', inWords: 'Вподобані, де є ці слова', byName: 'За назвою', mixes: 'Мікси для вас', radio: 'Радіо від цього треку', radioOf: (t) => `Радіо від «${t}»`, heard: 'Історія', stats: 'Статистика', historySearch: 'Пошук у прослуханому', historyEmpty: 'Тут з’являться треки, які ви слухали', nothing: 'Нічого не знайдено', today: 'сьогодні', yesterday: 'вчора',
+    shuffle: 'Перемішати', repeat: { off: 'Повтор вимкнено', all: 'Повторювати все', one: 'Повторювати трек' }, window: 'Звичайне вікно', minimize: 'Згорнути', full: 'На весь екран', look: 'Вигляд сцени', karaoke: 'Текст на весь екран', exportList: 'Зберегти у файл', importList: 'Відкрити з файлу', inWords: 'Вподобані, де є ці слова', byName: 'За назвою', mixes: 'Мікси для вас', radio: 'Радіо від цього треку', radioOf: (t) => `Радіо від «${t}»`, heard: 'Історія', stats: 'Статистика', historySearch: 'Пошук у прослуханому', historyEmpty: 'Тут з’являться треки, які ви слухали', nothing: 'Нічого не знайдено', today: 'сьогодні', yesterday: 'вчора',
     periods: { day: 'Сьогодні', week: 'Тиждень', month: 'Місяць', year: 'Рік', all: 'Увесь час' }, topArtists: 'Найчастіші виконавці', topTracks: 'Найчастіші треки',
     playsOf: (n) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'прослуховування' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'прослуховування' : 'прослуховувань'}`,
     minutesOf: (n) => `${n} хв`, hoursOf: (n) => `${String(n).replace('.', ',')} год`, karaokeHint: 'Esc або клік — назад', popular: 'Популярні', albums: 'Альбоми', follow: 'Підписатися', following: 'Ви підписані', allTracks: 'Усі треки', recommend: (n) => `Рекомендації на ${n}`, toCueflow: 'Назад до Cueflow', addMine: 'Додати в мою чергу', siteHint: 'Відкрийте трек, альбом або плейлист і додайте його у свою чергу',
@@ -27,7 +27,7 @@ const Words = {
     covers: 'Covers. Arrows and the wheel browse, Enter or the button plays', demo: 'Demo mode, no sound', placeholder: 'Track or artist', searching: 'Searching…', nothing: 'Nothing found',
     empty: 'The queue is empty. Find a track with search.', emptyMine: 'Only what you add goes here. Drag a track from the library or search, or press “+”. After the last track the queue starts over.', auto: 'Auto', mine: 'Mine', remove: 'Remove', clear: 'Clear my queue', savePl: 'Save as a playlist',
     myPlaylists: 'My playlists', newPlaylist: 'New playlist', edit: 'Edit', plName: 'Name', cover: 'Cover', coverFirst: 'The first track’s cover', coverOwn: 'My picture', upload: 'Upload a picture', badPicture: 'This picture can’t be read', fromMine: 'Put in the tracks of my queue', save: 'Save', cancel: 'Cancel', sure: 'Really remove?', ownEmpty: 'Nothing here yet. Drag tracks here.', shuffleList: 'Play shuffled', allToMine: 'All to my queue',
-    shuffle: 'Shuffle', repeat: { off: 'Repeat is off', all: 'Repeat all', one: 'Repeat this track' }, window: 'Ordinary window', minimize: 'Minimize', full: 'Whole screen', look: 'Clock and lyrics: look', karaoke: 'Lyrics on the whole screen', exportList: 'Save to a file', importList: 'Open from a file', inWords: 'Liked songs with these words', byName: 'By name', mixes: 'Mixes for you', radio: 'Radio from this track', radioOf: (t) => `Radio from “${t}”`, heard: 'History', stats: 'Statistics', historySearch: 'Search what you heard', historyEmpty: 'Tracks you listen to will appear here', nothing: 'Nothing found', today: 'today', yesterday: 'yesterday',
+    shuffle: 'Shuffle', repeat: { off: 'Repeat is off', all: 'Repeat all', one: 'Repeat this track' }, window: 'Ordinary window', minimize: 'Minimize', full: 'Whole screen', look: 'Stage appearance', karaoke: 'Lyrics on the whole screen', exportList: 'Save to a file', importList: 'Open from a file', inWords: 'Liked songs with these words', byName: 'By name', mixes: 'Mixes for you', radio: 'Radio from this track', radioOf: (t) => `Radio from “${t}”`, heard: 'History', stats: 'Statistics', historySearch: 'Search what you heard', historyEmpty: 'Tracks you listen to will appear here', nothing: 'Nothing found', today: 'today', yesterday: 'yesterday',
     periods: { day: 'Today', week: 'Week', month: 'Month', year: 'Year', all: 'All time' }, topArtists: 'Top artists', topTracks: 'Top tracks',
     playsOf: (n) => `${n} play${n === 1 ? '' : 's'}`, minutesOf: (n) => `${n} min`, hoursOf: (n) => `${n} h`, karaokeHint: 'Esc or a click: back', popular: 'Popular', albums: 'Albums', follow: 'Follow', following: 'Following', allTracks: 'All tracks', recommend: (n) => `Suggestions on ${n}`, toCueflow: 'Back to Cueflow', addMine: 'Add to my queue', siteHint: 'Open a track, an album or a playlist and add it to your queue',
     clock: 'Clock', clockOn: 'Show', font: 'Font', fontGroups: { sans: 'Plain', serif: 'Serif', hand: 'Handwritten', bold: 'Bold', mono: 'Monospaced' }, size: 'Size', color: 'Colour', place: 'Place', h12: '12 hours', sec: 'Seconds', date: 'Date', style: 'Appears', nextLine: 'Next line', colorWhite: 'White', colorCover: 'Like the cover', colorOwn: 'Own colour', ownText: 'Paste your own text', textHint: 'Paste the words. Times are fine too: [00:12.50] line. Empty: look them up again.', noTrack: 'Start a track first',
@@ -81,11 +81,11 @@ function picture(item) {
   return img;
 }
 let toastTimer;
-function toast(text, undo) {
+function toast(text, undo, action = W.undo) {
   const t = $('#toast');
   t.replaceChildren(el('span', '', text));
   if (undo) {
-    const b = el('button', 'undo', W.undo);
+    const b = el('button', 'undo', action);
     b.onclick = () => { undo(); t.classList.remove('on'); };
     t.append(b);
   }
@@ -312,6 +312,9 @@ function focusOn(i, ms) {
 let seeking = false, volTouched = -1e9, likeTouched = -1e9, modeTouched = -1e9, beforeMute = 0.6, followNext = false;
 const paint = (r) => r.style.setProperty('--v', (100 * (r.value - r.min) / (r.max - r.min || 1)) + '%');
 function renderPlayer() {
+  if (S.tab === 'mix') mixBar(S.tabs.mix);
+  controlsReady = true;
+  syncProgress();
   const t = S.track, m = $('#mini');
   $('#ptitle').textContent = t?.title || '';
   $('#pexp').hidden = !(t?.explicit || (currentItem() && same(currentItem(), t) && currentItem().explicit));
@@ -339,15 +342,19 @@ function renderPlayer() {
 function tick() {
   const p = position(), r = $('#seek');
   if (!seeking) {
-    r.value = S.dur ? Math.round(1000 * p / S.dur) : 0;
-    r.setAttribute('aria-valuetext', fmt(p));
-    $('#tpos').textContent = fmt(p);
-    paint(r);
+    const target = S.dur ? Math.round(1000 * p / S.dur) : 0;
+    if (Number(r.value) !== target || !r.style.getPropertyValue('--v')) { r.value = target; paint(r); }
+    const stamp = fmt(p);
+    if (r.getAttribute('aria-valuetext') !== stamp) r.setAttribute('aria-valuetext', stamp);
+    if ($('#tpos').textContent !== stamp) $('#tpos').textContent = stamp;
   }
-  $('#tdur').textContent = S.dur ? fmt(S.dur) : '';
+  const duration = S.dur ? fmt(S.dur) : '';
+  if ($('#tdur').textContent !== duration) $('#tdur').textContent = duration;
   lyricsTick(p);
 }
+let volumeShown, controlsReady = false;
 function renderVolume(v) {
+  volumeShown = v;
   const off = v == null || v < 0, muted = !off && v < 0.005;
   for (const r of $$('input.vol')) {
     r.disabled = off;
@@ -596,7 +603,7 @@ function showResults(items, done = true, words = []) {
   $('#results').scrollTop = top;
 }
 $('#search form').onsubmit = (e) => { e.preventDefault(); runSearch(); };
-$('#search input').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 550); });
+$('#search input').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 320); });
 
 // ---------- music video (YouTube's own embedded player, muted, behind everything) ----------
 const Clip = (() => {
@@ -675,14 +682,18 @@ const Clip = (() => {
     },
   };
 })();
+// A delayed cleanup for the previous track must not remove a new video's source.
+const unloadVideo = new WeakMap();
 function localVideo(url, which = '#localvideo') {
   const v = $(which);
+  clearTimeout(unloadVideo.get(v));
+  v.onplaying = v.onerror = null;
+  v.classList.remove('on');
   if (!url) {
-    v.classList.remove('on');
-    setTimeout(() => { if (!v.classList.contains('on')) { v.removeAttribute('src'); v.load(); } }, 600);
+    unloadVideo.set(v, setTimeout(() => { v.removeAttribute('src'); v.load(); }, 850));
     return;
   }
-  v.oncanplay = () => v.classList.add('on');
+  v.onplaying = () => v.classList.add('on');
   v.onerror = () => v.classList.remove('on');
   v.src = url;
   v.play().catch(() => {});
@@ -690,9 +701,71 @@ function localVideo(url, which = '#localvideo') {
 
 // ---------- state in ----------
 let trackKey = null;
+// Keep the server list separate from optimistic drags and deletes. A missed patch requests a full list.
+const hostLists = new Map();
+const frameBudget = (() => {
+  let activeUntil = 0, economy = false, game = false, overloadedUntil = 0, measure = false;
+  let frames = 0, start = 0, raf = 0, late = 0;
+  function active() { activeUntil = performance.now() + 2400; }
+  for (const n of ['pointerdown','wheel','keydown','pointermove']) addEventListener(n, active, { passive: true });
+  function sample(t) {
+    raf = 0;
+    if (!measure || document.hidden) return;
+    if (!start) start = t;
+    else frames++;
+    if (t - start >= 1000) {
+      post({ cmd: 'fps', value: Math.round(frames * 1000 / (t - start)) });
+      frames = 0; start = t;
+    }
+    raf = requestAnimationFrame(sample);
+  }
+  function sync() {
+    if (raf) cancelAnimationFrame(raf);
+    raf = frames = start = 0;
+    if (measure && !document.hidden) raf = requestAnimationFrame(sample);
+  }
+  document.addEventListener('visibilitychange', sync);
+  document.addEventListener('stage-prefs', ({detail: p}) => {
+    economy = !!p.economy; game = !!p.game;
+    if (measure !== !!p.measure) { measure = !!p.measure; sync(); }
+  });
+  return (now, elapsed) => {
+    if (game) return 65;
+    if (elapsed > 45 && elapsed < 300 && ++late >= 4) {
+      overloadedUntil = now + 3500;
+      late = 0;
+    } else if (elapsed <= 38) late = Math.max(0, late - 1);
+    if (now < overloadedUntil || economy) return 32;
+    return now < activeUntil || S.playing ? 15.5 : 32;
+  };
+})();
+function hostQueue(m) {
+  const old = hostLists.get(m.id);
+  const count = m.type === 'cursor' ? m.count : m.baseCount;
+  if (count != null && (!old || old.items.length !== count)) {
+    post({ cmd: 'queueSync' });
+    return;
+  }
+  const data = m.type === 'cursor' ? { ...old, ...m } : { ...m };
+  if (m.baseCount != null) data.items = old.items.slice(0, m.from).concat(m.items, old.items.slice(old.items.length - m.tail));
+  hostLists.set(m.id, data);
+  const items = data.items.slice();
+  // Shared immutable rows, only materialize the manual block and a fallback cover.
+  for (let i = data.current + 1; i <= data.current + data.manual && i < items.length; i++)
+    items[i] = { ...items[i], manual: true };
+  if (data.cover && items[data.current]) items[data.current] = { ...items[data.current], art: data.cover };
+  const shown = { ...data, items };
+  if (m.type === 'tab') {
+    S.tabs[m.id] = shown;
+    if (S.tab === m.id && (!S.demo || m.id === 'mix') && !Drag.on) renderQueue();
+  } else {
+    stopDemo();
+    applyQueue(shown);
+  }
+}
 function applyQueue(q) {
   const oldKey = currentItem()?.key, wasOnCurrent = !focusKey || focusKey === oldKey;
-  const id = q.id === 'mine' ? 'mine' : 'auto', switched = id !== S.queueId;
+  const id = ['mine','mix'].includes(q.id) ? q.id : 'auto', switched = id !== S.queueId;
   Object.assign(S, { items: q.items, current: q.current, editable: q.editable, kind: q.kind || 'queue', queueId: id });
   S.tabs[id] = { items: q.items, current: q.current, editable: q.editable, kind: q.kind || 'queue' };
   if (switched) S.demo || showTab(id);
@@ -737,16 +810,25 @@ function applyState(s) {
     if (Math.abs(s.pos - expected) <= 1.5 || now - Want.seekAt > 4000) Want.seek = null;
     else s.pos = expected;
   }
+  const old = S.track;
+  let repaint = !controlsReady || S.playing !== s.playing || S.dur !== s.dur || old?.key !== s.track?.key ||
+    old?.title !== s.track?.title || old?.artist !== s.track?.artist || old?.art !== s.track?.art || old?.explicit !== s.track?.explicit;
   Object.assign(S, { playing: s.playing, pos: s.pos, at: now, dur: s.dur, track: s.track });
   S.service = s.service ?? null;
   S.rate = s.rate || 1;
   if ('fx' in s) Fx.state(s.fx, !!s.fxLimited);
   if ('sleep' in s) Sleep.state(s.sleep, s.sleepChoice);
-  if (s.repeat && performance.now() - modeTouched > 1500) { S.repeat = s.repeat; S.shuffle = !!s.shuffle; }
+  if (s.repeat && now - modeTouched > 1500) {
+    repaint ||= S.repeat !== s.repeat || S.shuffle !== !!s.shuffle;
+    S.repeat = s.repeat; S.shuffle = !!s.shuffle;
+  }
   if (s.platforms) S.platforms = s.platforms;
   renderPlatforms();
-  if (performance.now() - likeTouched > 4000) S.liked = s.liked ?? null;
-  if (performance.now() - volTouched > 1500) { S.volume = s.volume; renderVolume(s.volume); }
+  if (now - likeTouched > 4000) {
+    repaint ||= S.liked !== (s.liked ?? null);
+    S.liked = s.liked ?? null;
+  }
+  if (now - volTouched > 1500) { S.volume = s.volume; if (volumeShown !== s.volume) renderVolume(s.volume); }
   const key = s.track?.key ?? null;
   if (key !== trackKey) {
     trackKey = key;
@@ -760,7 +842,7 @@ function applyState(s) {
     }
   }
   setBackdrop(s.track?.art || currentItem()?.art || null);
-  renderPlayer();
+  if (repaint) renderPlayer(); else tick();
 }
 function words(lang) {
   W = Words[lang] || Words.en;
@@ -822,6 +904,7 @@ function demoPlay(i) {
 function startDemo() {
   if (S.demo) return;
   S.demo = true;
+  document.dispatchEvent(new Event('stage-demo'));
   S.volume = S.volume ?? 0.6;
   S.items = Demo.items.map((t) => ({ ...t }));
   P = 2;
@@ -833,14 +916,17 @@ function startDemo() {
 function stopDemo() {
   if (!S.demo) return;
   Object.assign(S, { demo: false, items: [], current: -1, lyrics: [], track: null });
-  S.tabs.auto = { items: [], current: -1, editable: true, kind: 'queue' };
-  S.tabs.mine = { ...S.tabs.auto, items: [] };
+  document.dispatchEvent(new Event('stage-demo'));
+  for (const id of ['auto', 'mine']) {
+    if (!hostLists.has(id)) S.tabs[id] = { items: [], current: -1, editable: true, kind: 'queue' };
+  }
   focusKey = null;
   trackKey = null;
   P = 0;
 }
 
 // ---------- host messages ----------
+let hostState;
 function receive(m) {
   switch (m.type) {
     case 'init':
@@ -850,14 +936,29 @@ function receive(m) {
       Look.set(m.look);
       document.documentElement.style.setProperty('--safe-b', (m.safe || 0) + 'px');
       break;
-    case 'demo': if (typeof bootDone === 'function') bootDone();
+    case 'demo': hostState = null; bootDone();
       if (m.platforms) S.platforms = m.platforms;
       startDemo();
       break;
-    case 'state': stopDemo(); applyState(m); if (typeof bootDone === 'function') bootDone(); break;
-    case 'queue': stopDemo(); applyQueue(m); break;
+    case 'state': hostState = m; stopDemo(); applyState(m); bootDone(); break;
+    case 'position':
+      if (hostState && !S.demo) {
+        // Use the last authoritative controls so a failed seek / play can still roll back.
+        hostState.pos = m.pos;
+        if (Want.track || Want.playing !== null || Want.seek !== null || S.playing !== hostState.playing ||
+            S.volume !== hostState.volume || S.liked !== hostState.liked || S.repeat !== hostState.repeat ||
+            S.shuffle !== hostState.shuffle || S.track?.key !== hostState.track?.key) {
+          applyState(hostState);
+        } else {
+          S.pos = m.pos;
+          S.at = performance.now();
+          tick();
+        }
+      }
+      break;
+    case 'mixStatus': mixStatus = m; if (S.tab === 'mix' && !Drag.on) renderQueue(); break;
+    case 'queue': case 'cursor': case 'tab': hostQueue(m); break;
     case 'fx': Fx.set(m); break;
-    case 'tab': S.tabs[m.id] = m; if (S.tab === m.id && !S.demo && !Drag.on) renderQueue(); break;
     case 'lyrics':
       if (S.demo) break;
       S.lyrics = m.lines;
@@ -874,12 +975,22 @@ function receive(m) {
     case 'history': History.set(m); break;
     case 'site': Site.set(m); break;
     case 'library': Library.show(m.source); break;
+    case 'alternative': toast(m.text, () => post({ cmd: 'playAlternative', gen: m.gen }), W.play); break;
     case 'notice': toast(m.text, m.undo ? () => post({ cmd: m.undo === true ? 'undoAdd' : m.undo }) : null); break;
     case 'search': openSearch(); break;
     case 'clip': Clip[m.op](m); break;
     case 'video': localVideo(m.url); break;
     case 'canvas': localVideo(m.url, '#canvas'); break;
-    case 'prefs': document.documentElement.classList.toggle('lite', !!m.lite); applyTheme(m.theme); layout(); document.dispatchEvent(new CustomEvent('stage-prefs', { detail: m })); break;
+    case 'prefs': {
+      const root = document.documentElement;
+      if (m.lang && W !== (Words[m.lang] || Words.en)) { words(m.lang); renderPlayer(); renderVolume(S.volume); }
+      const changed = root.classList.contains('lite') !== !!m.lite;
+      root.classList.toggle('lite', !!m.lite);
+      applyTheme(m.theme);
+      if (changed) layout();
+      document.dispatchEvent(new CustomEvent('stage-prefs', { detail: m }));
+      break;
+    }
     case 'act': if (m.act === 'karaoke') karaoke(); else act.lyrics(); break;
     default: document.dispatchEvent(new CustomEvent('stage-' + m.type, { detail: m })); // the parts in their own files
   }

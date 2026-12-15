@@ -735,11 +735,16 @@ const Backdrop = (() => {
   // ---------- canvas sizing and loop control ----------
   function resize() {
     if (!canvas || !ctx) return;
+    if (!SCENES.has(mode)) {
+      if (canvas.width || canvas.height) canvas.width = canvas.height = 0;
+      width = height = 0;
+      return;
+    }
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     width = Math.max(1, innerWidth);
     height = Math.max(1, innerHeight);
-    canvas.width = Math.floor(width * dpr);
-    canvas.height = Math.floor(height * dpr);
+    const w = Math.floor(width * dpr), h = Math.floor(height * dpr);
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
@@ -763,8 +768,8 @@ const Backdrop = (() => {
     if (!shouldAnimate()) return;
     rafId = requestAnimationFrame(frame);
     // Cap at ~60 fps even on 120/144 Hz screens.
-    if (now - lastDrawAt < 15.5) return;
-    const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameAt) / 1000));
+    if (now - lastDrawAt < frameBudget(now, now - lastDrawAt)) return;
+    const dt = Math.min(0.1, Math.max(0.001, (now - lastFrameAt) / 1000));
     lastFrameAt = now;
     lastDrawAt = now;
     simTime += dt;
@@ -788,9 +793,10 @@ const Backdrop = (() => {
     canvas.classList.toggle('on', active);
     if (!active) {
       stopLoop();
-      ctx.clearRect(0, 0, width, height);
+      resize();
       return;
     }
+    if (!width || !height) resize();
     readAccent(reduced.matches);
     if (!shouldAnimate()) {
       stopLoop();
@@ -813,6 +819,7 @@ const Backdrop = (() => {
     }
   }
   function scheduleAccentReads() {
+    if (!SCENES.has(mode)) return;
     for (const id of accentTimers) clearTimeout(id);
     accentTimers = [0, 140, 320, 520].map((ms) => setTimeout(refreshAccent, ms));
   }
@@ -837,7 +844,7 @@ const Backdrop = (() => {
   function apply(nextMode) {
     mode = nextMode && Object.hasOwn(Words.uk.backdrops, nextMode) ? nextMode : 'clip';
     document.documentElement.classList.toggle('no-video', mode !== 'clip');
-    if (SCENES.has(mode) && stateMode !== mode) buildScene(mode);
+    if (SCENES.has(mode) && stateMode !== mode) { resize(); buildScene(mode); }
     readAccent(true);
     syncLoop();
     if (lastSent !== mode) {

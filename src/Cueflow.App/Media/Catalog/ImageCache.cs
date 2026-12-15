@@ -12,7 +12,8 @@ internal static class ImageCache
 {
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(10) };
     private static readonly object Gate = new();
-    private static readonly Dictionary<string, byte[]?> Memory = new();
+    private static readonly Core.CoverCache Memory = new(24 * 1024 * 1024, StringComparer.Ordinal);
+    public static void ClearMemory() { lock (Gate) Memory.Clear(); }
     private static readonly string Dir = Core.AppFolders.In("cache", "img");
 
     public static LocalLibrary? Library { get; set; }
@@ -50,8 +51,7 @@ internal static class ImageCache
 
         lock (Gate)
         {
-            if (Memory.Count > 300) Memory.Clear();
-            Memory[reference] = bytes;
+            Memory.Put(reference, bytes);
         }
         return bytes;
     }

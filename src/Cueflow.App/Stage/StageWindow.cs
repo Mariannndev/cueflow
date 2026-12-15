@@ -59,18 +59,21 @@ internal sealed class StageWindow : Window
     private bool _raised;
 
     private static bool _booted;
+    private static readonly object PageGate = new();
+    private readonly Theme _brand = Themes.Brand;
+    private readonly bool _lite;
 
-    public StageWindow(WebPlayerHost host, StageSettings settings)
+    public StageWindow(WebPlayerHost host, StageSettings settings, bool gameMode = false)
     {
         _host = host;
         _settings = settings;
+        _lite = settings.Lite || gameMode;
         _windowed = settings.Window;
         _layer = new DesktopLayer(this);
         StateChanged += (_, _) => SetPageVisible(_wantVisible);
         Title = "Cueflow";
         AppIcon.Attach(this);
         ShowInTaskbar = true;
-        Background = Brushes.Black;
         if (_windowed)
         {
             StageStyle.SetupNativeChromeWindow(this);
@@ -89,6 +92,7 @@ internal sealed class StageWindow : Window
             ShowInTaskbar = true;
             Fit();
         }
+        Background = new SolidColorBrush(_brand.LaunchSurface);
         SizeChanged += (_, _) => Layout();
         DpiChanged += (_, _) => Layout();
         Activated += (_, _) =>
@@ -216,7 +220,7 @@ internal sealed class StageWindow : Window
             _web.Bounds = new System.Drawing.Rectangle(0, 0, r.Right, r.Bottom);
             _web.ZoomFactor = Zoom;
             if (_site is { } s) _host.Resize(s, SiteBounds());
-            SendInit();
+            // Resize is handled by the page. Replaying init here reset its layout on every drag.
         }
         catch (Exception ex) { Log.Warn($"Stage: layout: {ex.Message}"); }
     }
@@ -238,14 +242,21 @@ internal sealed class StageWindow : Window
         _starting = true;
         try
         {
-            WritePage();
-            var web = await _host.CreateControllerInAsync(_hwnd);
+            var resources = Task.Run(() => WritePage(_brand));
+            var opening = _host.CreateControllerInAsync(_hwnd);
+            try { await Task.WhenAll(resources, opening); }
+            catch
+            {
+                if (opening.IsCompletedSuccessfully) opening.Result?.Close();
+                throw;
+            }
+            var web = await opening;
             if (_closed) { web?.Close(); return; }
             if (web is null) { Log.Warn("Stage: WebView2 unavailable"); Failed?.Invoke(); return; }
             _web = web;
-            web.DefaultBackgroundColor = System.Drawing.Color.Black;
+            var bg = _brand.LaunchSurface;
+            web.DefaultBackgroundColor = System.Drawing.Color.FromArgb(bg.R, bg.G, bg.B);
             var core = web.CoreWebView2;
-            Streaming.WebPlayerHost.Quiet(core);
             core.Settings.IsZoomControlEnabled = false;
             core.IsMuted = true; // the stage only shows: sound comes from the music service
             core.SetVirtualHostNameToFolderMapping(VirtualHost, Folder, CoreWebView2HostResourceAccessKind.DenyCors);
@@ -266,12 +277,12 @@ internal sealed class StageWindow : Window
             core.NewWindowRequested += (_, e) => e.Handled = true;
             core.ProcessFailed += OnProcessFailed;
             Layout();
-            web.IsVisible = true;
-            // The version keeps a new build from running an old cached script.
-            // The start animation plays the first time the stage opens in this run of the app.
+            _pageVisible = _wantVisible && !IsMinimized;
+            web.IsVisible = _pageVisible;
+            // Once per process. The CSS sees the right motion mode before the first frame, too.
             var boot = _booted ? "" : "&boot=1";
-            _booted = true;
-            core.Navigate($"https://{VirtualHost}/index.html?v={File.GetLastWriteTimeUtc(Path.Combine(Folder, "index.html")).Ticks}{boot}");
+            var lite = _lite ? "&lite=1" : "";
+            core.Navigate($"https://{VirtualHost}/index.html?v={await resources}{boot}{lite}");
         }
         catch (Exception ex)
         {
@@ -281,20 +292,32 @@ internal sealed class StageWindow : Window
         finally { _starting = false; }
     }
 
-    private static void WritePage()
+    // Prepare the embedded assets off the UI thread. Compare the actual contents so a
+    // deleted or damaged script is repaired, even when the version number hasn't changed.
+    private static long WritePage(Theme brand)
     {
-        Directory.CreateDirectory(Path.Combine(Folder, "art"));
-        var asm = Assembly.GetExecutingAssembly();
-        const string prefix = "Cueflow.Stage.web.";
-        var stamp = asm.ManifestModule.ModuleVersionId.ToString("N");
-        foreach (var name in asm.GetManifestResourceNames().Where(n => n.StartsWith(prefix, StringComparison.Ordinal)))
+        lock (PageGate)
         {
-            using var s = asm.GetManifestResourceStream(name)!;
-            using var reader = new StreamReader(s);
-            var text = reader.ReadToEnd();
-            if (name.EndsWith(".html", StringComparison.Ordinal))
-                text = text.Replace(".css\"", $".css?{stamp}\"").Replace(".js\"", $".js?{stamp}\"");
-            File.WriteAllText(Path.Combine(Folder, name[prefix.Length..]), text);
+            Directory.CreateDirectory(Path.Combine(Folder, "art"));
+            var asm = Assembly.GetExecutingAssembly();
+            const string prefix = "Cueflow.Stage.web.";
+            var stamp = asm.ManifestModule.ModuleVersionId.ToString("N");
+            foreach (var name in asm.GetManifestResourceNames().Where(n => n.StartsWith(prefix, StringComparison.Ordinal)))
+            {
+                using var stream = asm.GetManifestResourceStream(name)!;
+                using var reader = new StreamReader(stream);
+                var text = reader.ReadToEnd();
+                if (name.EndsWith(".html", StringComparison.Ordinal))
+                {
+                    var colors = $"--m1:{Theme.Hex(brand.Main)};--m2:{Theme.Hex(brand.Mid)};--m3:{Theme.Hex(brand.Deep)};--launch:{Theme.Hex(brand.LaunchSurface)}";
+                    text = text.Replace("/*cueflow-brand*/", colors)
+                        .Replace(".css\"", $".css?{stamp}\"").Replace(".js\"", $".js?{stamp}\"");
+                }
+                var path = Path.Combine(Folder, name[prefix.Length..]);
+                if (File.Exists(path) && new FileInfo(path).Length <= 1024 * 1024 && File.ReadAllText(path) == text) continue;
+                File.WriteAllText(path, text);
+            }
+            return File.GetLastWriteTimeUtc(Path.Combine(Folder, "index.html")).Ticks;
         }
     }
 
@@ -336,6 +359,7 @@ internal sealed class StageWindow : Window
                 return;
             }
             Log.Info("Stage: page ready");
+            _booted = true;
             _ready = true;
             SendInit();
             Ready?.Invoke();
@@ -345,7 +369,14 @@ internal sealed class StageWindow : Window
     public void Send(JsonObject message)
     {
         if (!_ready || _web is null) return;
-        try { _web.CoreWebView2.PostWebMessageAsJson(message.ToJsonString()); }
+        try { SendJson(message.ToJsonString()); }
+        catch (Exception ex) { Log.Warn($"Stage: serialize: {ex.Message}"); }
+    }
+
+    public void SendJson(string json)
+    {
+        if (!_ready || _web is null) return;
+        try { _web.CoreWebView2.PostWebMessageAsJson(json); }
         catch (Exception ex) { Log.Warn($"Stage: send: {ex.Message}"); }
     }
 
@@ -356,24 +387,30 @@ internal sealed class StageWindow : Window
         on &= !IsMinimized; // a minimized window draws nothing either
         if (_pageVisible == on || _web is null) return;
         _pageVisible = on;
+        ++_visibilityVersion;
         try
         {
             _web.IsVisible = on;
             _web.CoreWebView2.MemoryUsageTargetLevel = on ? CoreWebView2MemoryUsageTargetLevel.Normal : CoreWebView2MemoryUsageTargetLevel.Low;
             // Hidden for good: the page sleeps (no timers, no drawing) and gives memory back; it wakes as it was.
             if (on) _web.CoreWebView2.Resume();
-            else _ = SuspendLaterAsync();
+            else _ = SuspendLaterAsync(_visibilityVersion);
         }
         catch { }
     }
 
     private bool _wantVisible = true;
+    private int _visibilityVersion;
 
-    private async Task SuspendLaterAsync()
+    private async Task SuspendLaterAsync(int version)
     {
         await Task.Delay(TimeSpan.FromSeconds(10)); // a window that only passes over the stage does not put it to sleep
-        if (_pageVisible || _web?.CoreWebView2 is not { } core) return;
-        try { await core.TrySuspendAsync(); } catch { }
+        if (version != _visibilityVersion || _pageVisible || _web?.CoreWebView2 is not { } core) return;
+        try
+        {
+            if (await core.TrySuspendAsync() && _pageVisible && !_closed) core.Resume();
+        }
+        catch { }
     }
 
     /// <summary>Address the page can play a local video file from.</summary>

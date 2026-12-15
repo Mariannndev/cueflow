@@ -399,5 +399,18 @@
   "sound.fade": "Smooth crossfade between tracks",
   "sound.fadeSeconds": "Crossfade length",
   "sound.seconds": "{0} s",
-  "stage.lite": "Light mode (no blur or animations)"
+  "stage.lite": "Light mode (no blur or animations)",
+  "audit.game": "Game mode",
+  "audit.gameInfo": "Pauses videos, tray animations and background indexing. Music keeps playing.",
+  "audit.status": "Diagnostics & cache",
+  "audit.open": "Open",
+  "audit.storage": "Storage",
+  "audit.cacheInfo": "Only temporary files are cleared. Your sign-ins and music stay on this PC.",
+  "audit.covers": "Clear covers",
+  "audit.browser": "Clear web cache",
+  "audit.sizes": "Cover cache {0} MiB · WebView2 profile {1} MiB",
+  "audit.silent": "Playback is active but no signal was detected. Check the output device and volume.",
+  "audit.locked": "Settings are locked. Saving is paused.",
+  "audit.errors": "Latest warning or error",
+  "audit.noUndo": "No queue actions to undo"
 }

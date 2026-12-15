@@ -73,27 +73,81 @@ internal sealed class SpotifyAuth
             return false;
         }
 
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         try
         {
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromMinutes(5));
 
-            while (true)
+            // Every connection is served on its own: a browser may open a spare one that never says anything, and the
+            // real redirect must not wait behind it. The first answer that carries this sign-in's state decides.
+            var result = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var gate = new SemaphoreSlim(1, 1); // one code exchange at a time
+            _ = AcceptAsync(listener, state, verifier, clientId, result, gate, timeout.Token);
+            bool ok = await result.Task.WaitAsync(timeout.Token);
+            if (ok) ConnectionChanged?.Invoke();
+            return ok;
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+        catch (System.ComponentModel.Win32Exception ex)
+        {
+            Log.Warn($"Spotify sign-in: could not open the browser: {ex.Message}");
+            return false;
+        }
+        finally
+        {
+            timeout.Cancel(); // ends the connections still waiting
+            listener.Stop();
+        }
+    }
+
+    private async Task AcceptAsync(TcpListener listener, string state, string verifier, string clientId,
+        TaskCompletionSource<bool> result, SemaphoreSlim gate, CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested && !result.Task.IsCompleted)
+        {
+            TcpClient client;
+            try { client = await listener.AcceptTcpClientAsync(ct); }
+            catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or SocketException) { return; }
+            _ = ServeAsync(client, state, verifier, clientId, result, gate, ct);
+        }
+    }
+
+    private async Task ServeAsync(TcpClient client, string state, string verifier, string clientId,
+        TaskCompletionSource<bool> result, SemaphoreSlim gate, CancellationToken ct)
+    {
+        using var connection = client;
+        try
+        {
+            var stream = connection.GetStream();
+            using var quiet = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            quiet.CancelAfter(TimeSpan.FromSeconds(30)); // a connection that says nothing is let go
+            var requestLine = await ReadRequestLineAsync(stream, quiet.Token);
+            var parts = requestLine.Split(' ');
+            var path = parts.Length > 1 ? parts[1].Split('?')[0] : "";
+            if (path != "/callback") { await RespondAsync(stream, 404, "Not found"); return; }
+
+            var query = ParseQuery(requestLine);
+            // Another sign-in's redirect (an old tab reloaded): not this one's answer, and no reason to give up.
+            if (query.GetValueOrDefault("state") != state)
             {
-                using var client = await listener.AcceptTcpClientAsync(timeout.Token);
-                var stream = client.GetStream();
-                var requestLine = await ReadRequestLineAsync(stream, timeout.Token);
-                var query = ParseQuery(requestLine);
-                if (!requestLine.Contains("/callback")) { await RespondAsync(stream, 404, "Not found"); continue; }
+                await RespondAsync(stream, 400, Page(Loc.T("spotify.authFailed")));
+                return;
+            }
 
-                if (query.GetValueOrDefault("state") != state || !query.TryGetValue("code", out var code))
+            await gate.WaitAsync(ct);
+            try
+            {
+                if (result.Task.IsCompleted)
                 {
-                    await RespondAsync(stream, 400, Page(Loc.T("spotify.authFailed")));
-                    return false;
+                    await RespondAsync(stream, 200, Page(Loc.T(result.Task.Result ? "spotify.authDone" : "spotify.authFailed")));
+                    return;
                 }
-
-                var ok = await ExchangeAsync(new Dictionary<string, string>
+                // Refused on Spotify's page ("error=access_denied"): the answer is no.
+                bool ok = query.TryGetValue("code", out var code) && await ExchangeAsync(new Dictionary<string, string>
                 {
                     ["grant_type"] = "authorization_code",
                     ["code"] = code,
@@ -101,18 +155,14 @@ internal sealed class SpotifyAuth
                     ["client_id"] = clientId,
                     ["code_verifier"] = verifier,
                 });
-                await RespondAsync(stream, 200, Page(ok ? Loc.T("spotify.authDone") : Loc.T("spotify.authFailed")));
-                if (ok) ConnectionChanged?.Invoke();
-                return ok;
+                try { await RespondAsync(stream, 200, Page(Loc.T(ok ? "spotify.authDone" : "spotify.authFailed"))); }
+                finally { result.TrySetResult(ok); }
             }
+            finally { gate.Release(); }
         }
-        catch (OperationCanceledException)
+        catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException or ObjectDisposedException)
         {
-            return false;
-        }
-        finally
-        {
-            listener.Stop();
+            // This connection went away (or the sign-in is over): the others carry on.
         }
     }
 

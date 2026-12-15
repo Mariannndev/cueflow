@@ -6,6 +6,7 @@ using Cueflow.Core;
 using Cueflow.Lyrics;
 using Cueflow.Media;
 using Cueflow.Media.Catalog;
+using Cueflow.Media.Local;
 using Cueflow.Media.Queue;
 using Cueflow.Streaming;
 using Cueflow.Wallpaper;
@@ -51,7 +52,9 @@ internal sealed partial class StageController : IDisposable
     private Action<int, int>? _move;
     private int _queueGen, _queueCountdown;
 
-    private string? _sentQueue;
+    private QueueView? _sentQueue;
+    private sealed record QueueView(string Id, MixedQueue? Queue, int Version, int Current, int Manual, List<Item> Items, string? CurrentArt);
+    private bool _queuePending;
     private string? _openWith;
 
     private IReadOnlyList<SourcedTrack> _results = Array.Empty<SourcedTrack>();
@@ -85,6 +88,9 @@ internal sealed partial class StageController : IDisposable
         _finder = new ClipFinder(web);
         _queues.Changed += OnQueuesChanged;
         _queues.Notice += Notice;
+        queues.Auto.Unavailable += OfferAlternative;
+        queues.Mine.Unavailable += OfferAlternative;
+        queues.Mix.Unavailable += OfferAlternative;
         _playback.Failed += Notice;
         _web.Changed += OnSignInChanged;
         _media.Changed += OnMediaChanged;
@@ -210,13 +216,36 @@ internal sealed partial class StageController : IDisposable
         Set(true);
     }
 
+    private bool _measureFrames, _gameSeen;
+    public int? DisplayFps { get; private set; }
+    public void MeasureFrames(bool on)
+    {
+        _measureFrames = on;
+        DisplayFps = null;
+        if (_pageReady) SendPrefs();
+    }
+
+    public void RefreshPower()
+    {
+        AudioTimer();
+        if (_pageReady) SendPrefs();
+        if (_gameSeen == _config.Current.GameMode) return;
+        _gameSeen = _config.Current.GameMode;
+        if (_pageReady) OnTrackChanged(_media.Track);
+    }
+
+    public void AudioWarning() => Notice(Loc.T("audit.silent"));
+
     private void SendPrefs()
     {
         var t = Themes.Brand;
         _window?.Send(new JsonObject
         {
-            ["type"] = "prefs",
-            ["lite"] = _config.Current.Stage.Lite,
+            ["type"] = "prefs", ["lang"] = Loc.Language,
+            ["lite"] = _config.Current.Stage.Lite || _config.Current.GameMode,
+            ["economy"] = PowerSaver.ShouldOptimize(_config.Current),
+            ["game"] = _config.Current.GameMode,
+            ["measure"] = _measureFrames,
             // The palette: the mascot's tones, the accent and the panels' tint; "cover" keeps the accent from the cover.
             ["theme"] = new JsonObject
             {
@@ -289,7 +318,7 @@ internal sealed partial class StageController : IDisposable
     {
         Log.Info("Stage: on");
         ReadBackdrop();
-        var window = _window = new StageWindow(_web, _config.Current.Stage);
+        var window = _window = new StageWindow(_web, _config.Current.Stage, _config.Current.GameMode);
         window.Closed += (_, _) =>
         {
             if (!ReferenceEquals(_window, window)) return;
@@ -312,10 +341,14 @@ internal sealed partial class StageController : IDisposable
         Log.Info("Stage: off");
         _tick.Stop();
         _reading?.Cancel();
+        _offerGen++;
+        _alternative = null;
         _clipRequest++;
         _queueGen++;
+        _resultsGen++;
         _clipId = _localVideo = null;
         _pageReady = _covered = false;
+        DisplayFps = null;
         _site = null;
         _siteGen++;
         var window = _window;
@@ -336,15 +369,15 @@ internal sealed partial class StageController : IDisposable
         _trackKey = null;
         _clipId = _localVideo = null;
         _queueCountdown = 0;
-        _sentQueue = _sentTab = null;
+        _sentQueue = null; _sentTabs.Clear();
+        _sentPlayer = null;
+        SendPrefs();
         Tick();
         PushLyrics();
-        PushState(always: true);
         SendPlaylists();
         SendArtistMode();
         SendTogether();
         SendOpenWith();
-        SendPrefs();
         SendStickers();
         if (_act is { } act) { _act = null; _window?.Send(new JsonObject { ["type"] = "act", ["act"] = act }); }
         _ = ReadLikedAsync();
@@ -408,7 +441,7 @@ internal sealed partial class StageController : IDisposable
             _queueCountdown = 10;
             if (!QueueDrives) _ = RefreshQueueAsync(); // a service's own queue can change unseen; ours tells
         }
-        LookAhead();
+        if (!_config.Current.GameMode) LookAhead();
         if (--_syncCountdown <= 0 && _clipId is not null)
         {
             _syncCountdown = 3;
@@ -416,7 +449,7 @@ internal sealed partial class StageController : IDisposable
         }
         var video = _wallpaper.Active?.Path;
         if (video != _localVideo) ShowLocalVideo(video);
-        var canvas = _config.Current.Stage.MusicVideo ? Canvas?.Invoke() : null;
+        var canvas = !_config.Current.GameMode && _config.Current.Stage.MusicVideo ? Canvas?.Invoke() : null;
         if (canvas != _canvas)
         {
             _canvas = canvas;
@@ -427,51 +460,78 @@ internal sealed partial class StageController : IDisposable
     private void Update()
     {
         var track = _media.Track;
+        PushState();
+        if (_trackKey is not null && track?.Title == _songTitle && track?.Artist == _songArtist) return;
+        _songTitle = track?.Title;
+        _songArtist = track?.Artist;
         // By name: the same song keeps its clip when the queue hands over to the service's player.
         // The services join several artists differently, so only the first one counts.
         var song = track is null ? "" : (System.Text.RegularExpressions.Regex.Split(track.Artist, @",|&| і | и | and ")[0].Trim() + "\n" + track.Title).ToLowerInvariant();
         bool changed = song != _trackKey;
         _trackKey = song;
-        PushState();
         if (!changed) return;
         _queueCountdown = 10;
         _ = RefreshQueueAsync();
         OnTrackChanged(track);
     }
 
+    // The full payload includes the platform inventory, cover and all control states. Only
+    // transport time usually changes. Keep one immutable snapshot, never a copy of the image.
+    private readonly record struct PlayerSnapshot(string? Key, string? Art, bool Explicit, bool Playing,
+        double Duration, double? Volume, double Rate, bool Effects, bool Limited, int? Sleep, int SleepChoice,
+        bool? Liked, string? Service, RepeatMode Repeat, bool Shuffle, bool Local);
+    private PlayerSnapshot? _sentPlayer;
+    private long _sentAt;
+    private double _sentPosition;
+    private string? _songTitle, _songArtist;
+
     private void PushState(bool always = false)
     {
+        if (!_pageReady || _window is null) return;
         var t = _media.Track;
-        if (t is null && _items.Count == 0)
+        if (t is null && _items.Count == 0 && _queues.Mine.Count == 0 && _queues.Auto.Count == 0 && _queues.Mix.Count == 0)
         {
-            // The demo stays until there is something real; the platforms in it are real from the start.
-            if (always) _window?.Send(new JsonObject { ["type"] = "demo", ["platforms"] = Platforms() });
+            _sentPlayer = null;
+            if (always) _window.Send(new JsonObject { ["type"] = "demo", ["platforms"] = Platforms() });
             return;
         }
         var art = _art.FromBytes(t?.CoverBytes);
-        if (t is not null && _media.State == PlayState.Playing && _media.Position.TotalSeconds > 5)
-            _history.Add(new PlayedTrack(t.Title, t.Artist, art, Math.Round(_media.Duration.TotalSeconds)));
-        var track = t is null ? null : new JsonObject { ["key"] = t.Key, ["title"] = t.Title, ["artist"] = t.Artist, ["art"] = art ?? Web(QueueDrives ? _queues.Playing.Current?.Original.Image : null) };
-        if (track is not null && (t!.Explicit || (QueueDrives && _queues.Playing.Current?.Original.Explicit == true))) track["explicit"] = true;
-        _window?.Send(new JsonObject
+        bool playing = _media.State == PlayState.Playing;
+        double position = _media.Position.TotalSeconds, duration = _media.Duration.TotalSeconds;
+        if (t is not null && playing && position > 5)
+            _history.Add(new PlayedTrack(t.Title, t.Artist, art, Math.Round(duration)));
+        if (_covered) { _sentPlayer = null; return; }
+        var queued = QueueDrives ? _queues.Playing.Current?.Original : null;
+        var frame = new PlayerSnapshot(t?.Key, art ?? Web(queued?.Image), t?.Explicit == true || queued?.Explicit == true,
+            playing, duration, _playback.Volume, _players?.Rate ?? 1, _effects?.Current.Enabled ?? false,
+            _players?.FxLimited ?? false, _sleep?.Left(DateTime.UtcNow), _sleep?.Choice ?? 0, _playback.Liked,
+            Service(), _queues.Repeat, _queues.Shuffle, _config.Current.Player.LibraryPaths.Count > 0);
+        long now = Environment.TickCount64;
+        if (!always && _sentPlayer == frame)
         {
-            ["type"] = "state",
-            ["track"] = track,
-            ["playing"] = _media.State == PlayState.Playing,
-            ["pos"] = _media.Position.TotalSeconds,
-            ["dur"] = _media.Duration.TotalSeconds,
-            ["volume"] = _playback.Volume,
-            ["rate"] = _players?.Rate ?? 1,
-            ["fx"] = _effects?.Current.Enabled ?? false,
-            ["fxLimited"] = _players?.FxLimited ?? false,
-            ["sleep"] = _sleep?.Left(DateTime.UtcNow),
-            ["sleepChoice"] = _sleep?.Choice ?? 0,
-            ["liked"] = _playback.Liked,
-            ["service"] = Service(),
-            ["platforms"] = Platforms(),
-            ["repeat"] = _queues.Repeat.ToString().ToLowerInvariant(),
-            ["shuffle"] = _queues.Shuffle,
-        });
+            // Ignore bursts of identical media events, but still acknowledge pending seeks and
+            // optimistic button presses (including a rejected play request while paused).
+            long elapsed = now - _sentAt;
+            if (elapsed < 750 && Math.Abs(position - _sentPosition) < .25) return;
+            _window.Send(new JsonObject { ["type"] = "position", ["pos"] = position });
+        }
+        else
+        {
+            var track = t is null ? null : new JsonObject { ["key"] = frame.Key, ["title"] = t.Title,
+                ["artist"] = t.Artist, ["art"] = frame.Art };
+            if (track is not null && frame.Explicit) track["explicit"] = true;
+            _window.Send(new JsonObject
+            {
+                ["type"] = "state", ["track"] = track, ["playing"] = playing, ["pos"] = position, ["dur"] = duration,
+                ["volume"] = frame.Volume, ["rate"] = frame.Rate, ["fx"] = frame.Effects, ["fxLimited"] = frame.Limited,
+                ["sleep"] = frame.Sleep, ["sleepChoice"] = frame.SleepChoice, ["liked"] = frame.Liked,
+                ["service"] = frame.Service, ["platforms"] = Platforms(),
+                ["repeat"] = frame.Repeat.ToString().ToLowerInvariant(), ["shuffle"] = frame.Shuffle,
+            });
+            _sentPlayer = frame;
+        }
+        _sentAt = now;
+        _sentPosition = position;
     }
 
     private string? Service() => _playback.Current is not { } id ? null : id.StartsWith("other:", StringComparison.Ordinal) ? "other" : id;
@@ -510,13 +570,25 @@ internal sealed partial class StageController : IDisposable
 
     // ---------- queue ----------
 
-    private void OnQueuesChanged() => _ui.BeginInvoke(() => { if (_pageReady) _ = RefreshQueueAsync(); });
+    private void OnQueuesChanged()
+    {
+        if (_queuePending) return;
+        _queuePending = true;
+        _ui.BeginInvoke(() => { _queuePending = false; if (_pageReady) _ = RefreshQueueAsync(); });
+    }
 
     /// <summary>What is on screen comes from Cueflow's own queue (playing, opening or waiting after a restart).</summary>
-    private bool QueueDrives => _queues.Playing.IsActive || _media.IsUpcomingActive;
+    private bool QueueDrives => _queues.Playing.IsActive || (_media.IsUpcomingActive && _queues.Playing.Current is not null);
 
     private async Task RefreshQueueAsync()
     {
+        if (QueueDrives && _sentQueue is { } view && ReferenceEquals(view.Queue, _queues.Playing)
+            && view.Version == _queues.Playing.ContentVersion && _queues.Playing.Count > 0)
+        {
+            SendOtherTabs();
+            SendCursor(view, _queues.Playing);
+            return;
+        }
         int gen = ++_queueGen;
         var items = new List<Item>();
         int current = -1;
@@ -526,7 +598,8 @@ internal sealed partial class StageController : IDisposable
 
         if (QueueDrives)
         {
-            AddMixed(items, _queues.Playing);
+            var q = _queues.Playing;
+            AddMixed(items, q);
             current = _queues.Playing.CurrentIndex;
             move = _queues.Playing.Move;
         }
@@ -583,52 +656,120 @@ internal sealed partial class StageController : IDisposable
         _items = items;
         _move = move;
         _shownId = QueueDrives ? _queues.IdOf(_queues.Playing) : "auto";
-        SendOtherTab();
-        if (items.Count == 0)
+        SendOtherTabs();
+        if (items.Count == 0 && _queues.Mine.Count == 0 && _queues.Auto.Count == 0 && _queues.Mix.Count == 0)
         {
+            _sentQueue = null; _sentTabs.Clear();
+            _sentPlayer = null;
             _window.Send(new JsonObject { ["type"] = "demo", ["platforms"] = Platforms() });
             return;
         }
         SendQueue(items, current, move is not null, onlyHistory);
         if (t is null) PushState();
-        if (await _art.LoadAsync(items.Select(i => i.Image).Where(i => Web(i) is null)) && gen == _queueGen)
-            SendQueue(items, current, move is not null, onlyHistory);
+        var sent = _sentQueue!;
+        bool StillCurrent() => gen == _queueGen && _pageReady;
+        if (await _art.LoadAsync(items.Select(i => i.Image).Where(i => Web(i) is null), StillCurrent) && StillCurrent() &&
+            sent.Queue == (QueueDrives ? _queues.Playing : null) && (sent.Queue is null || sent.Queue.ContentVersion == sent.Version))
+            SendQueue(items, sent.Queue?.CurrentIndex ?? current, move is not null, onlyHistory);
     }
 
     private void SendQueue(List<Item> items, int current, bool editable, bool onlyHistory)
     {
-        var list = new JsonArray();
-        for (int i = 0; i < items.Count; i++)
-        {
-            var x = items[i];
-            var art = x.Art ?? Art(x.Image) ?? (i == current ? _art.FromBytes(_media.Track?.CoverBytes) : null);
-            list.Add(Card(x, art));
-        }
-        var message = new JsonObject
-        {
-            ["type"] = "queue", ["id"] = _shownId, ["items"] = list, ["current"] = current, ["editable"] = editable, ["kind"] = onlyHistory ? "history" : "queue",
-        };
-        var text = message.ToJsonString();
-        if (text == _sentQueue) return;
-        _sentQueue = text;
-        _window?.Send(message);
+        var q = QueueDrives ? _queues.Playing : null;
+        var view = new QueueView(_shownId, q, q?.ContentVersion ?? -1, current, q?.ManualCount ?? 0, items, CurrentCover(items, current));
+        SendRows(view, _sentQueue, "queue", editable && q != _queues.Mix, onlyHistory);
+        _sentQueue = view;
     }
+
+    private string? CurrentCover(List<Item> items, int at) =>
+        at >= 0 && at < items.Count && items[at].Art is null && Art(items[at].Image) is null
+            ? _art.FromBytes(_media.Track?.CoverBytes) : null;
+
+    private void SendCursor(QueueView view, MixedQueue q)
+    {
+        int at = q.CurrentIndex, manual = q.ManualCount;
+        var cover = CurrentCover(view.Items, at);
+        if (view.Current == at && view.Manual == manual && view.CurrentArt == cover) return;
+        // The browser holds a pristine copy. Playback changes only the cursor, ad-hoc range and optional artwork.
+        _window?.Send(new JsonObject
+        {
+            ["type"] = "cursor", ["id"] = view.Id, ["current"] = at, ["manual"] = manual,
+            ["cover"] = cover, ["count"] = q.Count
+        });
+        _sentQueue = view with { Current = at, Manual = manual, CurrentArt = cover };
+    }
+
+    private static bool SameRow(Item x, Item y) => x.Key == y.Key && x.Title == y.Title && x.Artist == y.Artist
+        && x.Duration == y.Duration && x.Image == y.Image && x.Art == y.Art && x.Explicit == y.Explicit
+        && (x.Play is null) == (y.Play is null);
+
+    private void SendRows(QueueView view, QueueView? old, string type, bool editable, bool history)
+    {
+        var rows = view.Items;
+        int first = 0, tail = 0;
+        bool delta = view.Queue is not null && old?.Queue == view.Queue && old.Id == view.Id
+            && !ReferenceEquals(rows, old.Items) && rows.All(x => x.Image is null || Web(x.Image) is not null);
+        if (delta)
+        {
+            var prior = old!.Items;
+            int n = Math.Min(prior.Count, rows.Count);
+            while (first < n && SameRow(prior[first], rows[first])) first++;
+            while (tail < n - first && SameRow(prior[^(tail + 1)], rows[^(tail + 1)])) tail++;
+        }
+        var json = EncodeRows(view, type, editable, history, first, tail, delta ? old!.Items.Count : null);
+        if (view.Queue is null && old is not null && json == _lastExternalQueue) return;
+        _lastExternalQueue = view.Queue is null ? json : null;
+        _window?.SendJson(json);
+    }
+
+    // A launch or a resync can contain thousands of rows. Stream their properties into a single
+    // UTF-8 buffer instead of allocating a DOM and six or seven child nodes per track.
+    private string EncodeRows(QueueView view, string type, bool editable, bool history, int first, int tail, int? baseCount)
+    {
+        var rows = view.Items;
+        var bytes = new System.Buffers.ArrayBufferWriter<byte>(256 + Math.Min(4096, rows.Count - first - tail) * 192);
+        using var json = new System.Text.Json.Utf8JsonWriter(bytes);
+        json.WriteStartObject();
+        json.WriteString("type", type);
+        json.WriteString("id", view.Id);
+        json.WriteStartArray("items");
+        for (int i = first; i < rows.Count - tail; ++i)
+        {
+            var x = rows[i];
+            json.WriteStartObject();
+            json.WriteString("key", x.Key);
+            if (view.Id == "mix") json.WriteString("service", x.Key.AsSpan(0, x.Key.IndexOf('|')));
+            json.WriteString("title", x.Title);
+            json.WriteString("artist", x.Artist);
+            json.WriteString("art", x.Art ?? Art(x.Image));
+            json.WriteNumber("dur", x.Duration);
+            json.WriteBoolean("find", x.Play is null);
+            if (x.Explicit) json.WriteBoolean("explicit", true);
+            json.WriteEndObject();
+        }
+        json.WriteEndArray();
+        json.WriteNumber("current", view.Current);
+        json.WriteBoolean("editable", editable);
+        json.WriteString("kind", history ? "history" : "queue");
+        json.WriteNumber("manual", view.Manual);
+        json.WriteString("cover", view.CurrentArt);
+        if (baseCount is int count)
+        {
+            json.WriteNumber("from", first);
+            json.WriteNumber("tail", tail);
+            json.WriteNumber("baseCount", count);
+        }
+        json.WriteEndObject();
+        json.Flush();
+        return System.Text.Encoding.UTF8.GetString(bytes.WrittenSpan);
+    }
+
+    private string? _lastExternalQueue;
 
     /// <summary>Covers on the web are loaded by the page itself.</summary>
     private static string? Web(string? image) => image?.StartsWith("https://", StringComparison.OrdinalIgnoreCase) == true ? image : null;
 
     private string? Art(string? image) => Web(image) ?? _art.Known(image);
-
-    private static JsonObject Card(Item x, string? art)
-    {
-        var o = new JsonObject
-        {
-            ["key"] = x.Key, ["title"] = x.Title, ["artist"] = x.Artist, ["art"] = art, ["dur"] = x.Duration, ["find"] = x.Play is null,
-            ["manual"] = x.Manual ? true : null,
-        };
-        if (x.Explicit) o["explicit"] = true;
-        return o;
-    }
 
     /// <summary>The same song twice in a list still needs two different cards.</summary>
     private static void MakeUnique(List<Item> items)
@@ -642,34 +783,36 @@ internal sealed partial class StageController : IDisposable
     }
 
     private string _shownId = "auto";
-    private string? _sentTab;
+    private readonly Dictionary<string, QueueView> _sentTabs = new();
+    private static readonly string[] QueueIds = { "auto", "mine", "mix" };
 
-    /// <summary>The queue that isn't playing, for its tab.</summary>
-    private void SendOtherTab()
+    private void SendOtherTabs()
     {
-        var id = _shownId == "mine" ? "auto" : "mine";
-        var queue = _queues.Get(id);
-        var items = new List<Item>();
-        AddMixed(items, queue);
-        MakeUnique(items);
-        var message = new JsonObject
+        _sentTabs.Remove(_shownId);
+        foreach (var id in QueueIds)
         {
-            ["type"] = "tab", ["id"] = id, ["current"] = queue.CurrentIndex, ["editable"] = true, ["kind"] = "queue",
-            ["items"] = new JsonArray(items.Select(x => (JsonNode)Card(x, Art(x.Image))).ToArray()),
-        };
-        var text = message.ToJsonString();
-        if (text == _sentTab) return;
-        _sentTab = text;
-        _window?.Send(message);
+            if (id == _shownId || (id == "mix" && !_mixOpened)) continue;
+            var queue = _queues.Get(id);
+            if (_sentTabs.TryGetValue(id, out var tab) && tab.Version == queue.ContentVersion && tab.Current == queue.CurrentIndex) continue;
+            var items = new List<Item>(queue.Count);
+            AddMixed(items, queue);
+            MakeUnique(items);
+            var view = new QueueView(id, queue, queue.ContentVersion, queue.CurrentIndex, queue.ManualCount, items, null);
+            SendRows(view, tab, "tab", id != "mix", false);
+            _sentTabs[id] = view;
+        }
     }
 
     private static void AddMixed(List<Item> items, MixedQueue queue)
     {
-        var tracks = queue.ToCatalogTracks();
+        int first = queue.CurrentIndex + 1, last = first + queue.ManualCount;
+        var tracks = queue.Items;
         for (int i = 0; i < tracks.Count; i++)
         {
             int at = i;
-            items.Add(From(tracks[i], () => queue.PlayAsync(at)) with { Manual = queue.IsManualAt(i) });
+            var t = tracks[i];
+            items.Add(new Item(Key(t), t.Original.Title, t.Original.Artist, t.Original.Duration.TotalSeconds,
+                t.Original.Image, null, () => queue.PlayAsync(at), i >= first && i < last, t.Original.Explicit));
         }
     }
 
@@ -678,6 +821,35 @@ internal sealed partial class StageController : IDisposable
     private static Item FromHistory(PlayedTrack t) => new($"old|{t.Artist}|{t.Title}", t.Title, t.Artist, t.Duration, null, t.Art, null);
 
     // ---------- from the page ----------
+
+    private int _offerGen;
+    private SourcedTrack? _alternative;
+
+    private async void OfferAlternative(SourcedTrack failed)
+    {
+        int generation = ++_offerGen;
+        _alternative = null;
+        if (!_pageReady || _config.Current.GameMode || _covered) return;
+        var song = failed.Original;
+        try
+        {
+            await Task.Delay(500);
+            if (generation != _offerGen || !_pageReady) return;
+            await _catalogs.Search.SearchAsync($"{song.Artist} {song.Title}", (tracks, _) =>
+            {
+                if (generation != _offerGen || !_pageReady || _alternative is not null) return;
+                var other = tracks.FirstOrDefault(t => t.Source != failed.Source
+                    && LyricsService.MakeKey(t.Original.Artist, t.Original.Title) == LyricsService.MakeKey(song.Artist, song.Title)
+                    && (song.Duration == TimeSpan.Zero || t.Original.Duration == TimeSpan.Zero ||
+                        Math.Abs((song.Duration - t.Original.Duration).TotalSeconds) < 6));
+                if (other is null) return;
+                _alternative = other;
+                _window?.Send(new JsonObject { ["type"] = "alternative", ["gen"] = generation,
+                    ["text"] = song.Title + " · " + SourcedTrack.Label(other.Source) });
+            });
+        }
+        catch (Exception ex) { Log.Warn($"Alternative source: {ex.Message}"); }
+    }
 
     private void OnCommand(JsonObject m)
     {
@@ -711,9 +883,19 @@ internal sealed partial class StageController : IDisposable
             case "libAdd":
                 if (_listTracks.GetValueOrDefault(Text("url") ?? "")?.FirstOrDefault(t => Key(t) == Text("key")) is { } wanted) AddToQueue(wanted, Text("q"));
                 break;
+            case "mix": OpenMix(Text("action") == "shuffle"); break;
             case "play":
             {
                 int i = Int("index");
+                if (Text("q") == "mix" || (Text("q") is null && _shownId == "mix"))
+                {
+                    var key = Text("key");
+                    var mix = _queues.Mix;
+                    if (i < 0 || i >= mix.Count || Key(mix.Items[i]) != key)
+                        i = mix.Items.ToList().FindIndex(t => Key(t) == key);
+                    if (i >= 0) _playback.Run(() => mix.PlayAsync(i));
+                    break;
+                }
                 if (Text("q") is { } tab && tab != _shownId)
                 {
                     var queue = _queues.Get(tab);
@@ -726,7 +908,8 @@ internal sealed partial class StageController : IDisposable
                 break;
             }
             case "move":
-                _sentQueue = _sentTab = null; // the page has already moved the row: answer even if nothing changed here
+                if ((Text("q") ?? _shownId) == "mix") break;
+                _sentQueue = null; _sentTabs.Clear(); // the page has already moved the row: answer even if nothing changed here
                 if (Text("q") is { } other && other != _shownId) _queues.Get(other).Move(Int("from"), Int("to"));
                 else if (_move is { } move) move(Int("from"), Int("to"));
                 else _ = RefreshQueueAsync();
@@ -747,7 +930,28 @@ internal sealed partial class StageController : IDisposable
             case "backdrop": OnBackdrop(Text("mode")); break;
             case "exit": Set(false); break;
             case "minimize": _window?.Minimize(); break;
+            case "queueSync": _sentQueue = null; _sentTabs.Clear(); _ = RefreshQueueAsync(); break;
+            case "fps": if (_measureFrames) DisplayFps = Math.Clamp(Int("value"), 0, 500); break;
+            case "playAlternative":
+                if (Int("gen") == _offerGen && _alternative is { } alt)
+                {
+                    _alternative = null;
+                    var playing = _queues.Playing;
+                    playing.PlayNext(alt);
+                    _playback.Run(() => playing.PlayAsync(playing.CurrentIndex + 1));
+                }
+                break;
             case "undoAdd": UndoAdd(); break;
+            case "undoQueue":
+                if (Text("q") == "mix") break;
+                var edited = _queues.Get(Text("q"));
+                if (!edited.Undo()) Notice(Loc.T("audit.noUndo"));
+                else if (edited == _queues.Playing && !edited.IsActive && _media.IsUpcomingActive)
+                {
+                    _media.Upcoming.Clear();
+                    edited.RestoreCurrent();
+                }
+                break;
             default: OnListCommand(Text("cmd") ?? "", m, Text, Int); break;
         }
     }
@@ -779,14 +983,29 @@ internal sealed partial class StageController : IDisposable
             return;
         }
         if (gen != _resultsGen) return;
-        _wordHits = await Task.Run(() => FindByWords(query)); // reads every cached text: not on the window's thread
-        if (gen != _resultsGen) return;
+        _wordHits = new();
+        _results = Array.Empty<SourcedTrack>();
+        bool namesDone = false, wordsDone = false;
+        async Task Words()
+        {
+            try
+            {
+                var hits = await Task.Run(() => FindByWords(query));
+                if (gen == _resultsGen) _wordHits = hits;
+            }
+            catch (Exception ex) { Log.Warn($"Word search: {ex.Message}"); }
+            wordsDone = true;
+            if (gen == _resultsGen && _window is not null) await SendResultsAsync(gen, namesDone);
+        }
+        var wordsTask = Words();
         await _catalogs.Search.SearchAsync(query, (found, done) =>
         {
             if (gen != _resultsGen || _window is null) return;
+            namesDone = done;
             _results = found.Take(45).ToList();
-            _ = SendResultsAsync(gen, done);
+            _ = SendResultsAsync(gen, done && wordsDone);
         });
+        await wordsTask;
     }
 
     private async Task SendResultsAsync(int gen, bool done)
@@ -799,7 +1018,8 @@ internal sealed partial class StageController : IDisposable
             ["words"] = new JsonArray(words.Select((w, i) => { var row = Row(w.Track); row["line"] = w.Line; return (JsonNode)row; }).ToArray()),
         });
         Send();
-        if (await _art.LoadAsync(results.Select(r => r.Original.Image).Where(i => Web(i) is null)) && ReferenceEquals(results, _results)) Send();
+        bool Wanted() => _pageReady && gen == _resultsGen && ReferenceEquals(results, _results) && ReferenceEquals(words, _wordHits);
+        if (await _art.LoadAsync(results.Select(r => r.Original.Image).Where(i => Web(i) is null), Wanted) && Wanted()) Send();
     }
 
     private List<(SourcedTrack Track, string Line)> _wordHits = new();
@@ -833,7 +1053,9 @@ internal sealed partial class StageController : IDisposable
 
     private void AddToQueue(SourcedTrack track, string? id)
     {
-        var queue = id == "mine" ? _queues.Mine : _queues.Playing;
+        if (id == "mix" || (id is null && _queues.Playing == _queues.Mix)) id = "mine";
+        var queue = id is "mine" or "auto" ? _queues.Get(id) : _queues.Playing;
+        track = track with { }; // each insertion owns its identity, even from the same search result
         bool next = _addWhere == "next";
         if (id == "mine" && !ReferenceEquals(queue, _queues.Playing)) queue.Add(track);
         else if (next) queue.PlayNext(track);
@@ -857,6 +1079,7 @@ internal sealed partial class StageController : IDisposable
     {
         if (!_pageReady) return;
         PushState(always: true);
+        if (_mixOpened && !_mixSources.SequenceEqual(WebLibrary.Sources.Where(_catalogs.Library.IsConnected))) OpenMix(false);
         // Signed in or out while its library is on screen.
         if (_shownLibrary is { } s && _openList is null && SourcedTrack.ServiceOf(s) is { } service && _web.IsConnected(service) != _shownSignedIn) _ = ShowLibraryAsync(s);
     });
@@ -933,8 +1156,16 @@ internal sealed partial class StageController : IDisposable
         if (list.Kind == "liked" && list.Source != SourcedTrack.Local) { _reading = null; await ReadLikedAsync(list); return; }
         if (list.Source == SourcedTrack.Local)
         {
-            SendTracks(url, await LocalTracksAsync(url), false);
-            if (await _art.LoadAsync(_listTracks[url].Take(200).Select(t => t.Original.Image))) { _sentList = null; SendTracks(url, _listTracks[url], false); }
+            var tracks = await LocalTracksAsync(url);
+            if (!_pageReady || _openList != url) return;
+            SendTracks(url, tracks, false);
+            var listCopy = _listTracks[url];
+            bool Wanted() => _pageReady && _openList == url && ReferenceEquals(listCopy, _listTracks.GetValueOrDefault(url));
+            if (await _art.LoadAsync(listCopy.Take(200).Select(t => t.Original.Image), Wanted) && Wanted())
+            {
+                _sentList = null;
+                SendTracks(url, listCopy, false);
+            }
             return;
         }
         var cancel = _reading = new CancellationTokenSource();
@@ -960,9 +1191,10 @@ internal sealed partial class StageController : IDisposable
     {
         // Long lists grow while they are read: only the new rows travel to the page.
         var old = _listTracks.GetValueOrDefault(url);
-        bool grows = _sentList == url && old is { Count: > 0 } && tracks.Count >= old.Count && Key(tracks[0]) == Key(old[0]) && Key(tracks[old.Count - 1]) == Key(old[^1]);
+        bool grows = _sentList == url && old is { Count: > 0 } && tracks.Count >= old.Count && tracks.Take(old.Count).SequenceEqual(old);
         int from = grows ? old!.Count : 0;
-        _listTracks[url] = tracks;
+        _listTracks[url] = tracks.ToArray();
+        if (_mixOpened && _mixLists.Any(l => l.Url == url)) ScheduleMix();
         if (_openList != url) return;
         _sentList = url;
         _window?.Send(new JsonObject { ["type"] = "libTracks", ["url"] = url, ["loading"] = loading, ["from"] = from, ["items"] = Rows(tracks.Skip(from)) });
@@ -1008,6 +1240,9 @@ internal sealed partial class StageController : IDisposable
         }
         if (covered == _covered) return;
         _covered = covered;
+        _sentPlayer = null;
+        DisplayFps = null;
+        AudioTimer();
         SendClip("sync");
         _window?.SetPageVisible(!covered);
     }
@@ -1154,6 +1389,10 @@ internal sealed partial class StageController : IDisposable
     {
         _queues.Changed -= OnQueuesChanged;
         _queues.Notice -= Notice;
+        _queues.Auto.Unavailable -= OfferAlternative;
+        _queues.Mine.Unavailable -= OfferAlternative;
+        _queues.Mix.Unavailable -= OfferAlternative;
+        _offerGen++;
         _playback.Failed -= Notice;
         _web.Changed -= OnSignInChanged;
         _reading?.Cancel();
@@ -1161,6 +1400,10 @@ internal sealed partial class StageController : IDisposable
         _lyrics.Changed -= OnLyricsChanged;
         _config.Changed -= OnConfigChanged;
         _tick.Stop();
+        _sleepTick.Stop();
+        _audioTimer?.Stop();
+        _queueGen++;
+        _resultsGen++;
         _pageReady = false;
         var window = _window;
         _window = null; // its Closed handler would turn the stage off for the next start

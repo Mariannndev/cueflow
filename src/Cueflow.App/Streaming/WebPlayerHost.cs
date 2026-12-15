@@ -55,16 +55,36 @@ internal sealed class WebPlayerHost : IDisposable
     private static readonly TimeSpan SleepAfter = TimeSpan.FromSeconds(20), CloseAfter = TimeSpan.FromSeconds(90); // a silent page holds 300–400 MB
 
     /// <summary>Silent players go to sleep; ones nobody needs any more are closed (their renderer frees its memory).</summary>
+    public bool GameMode { get; set; }
+    public async Task ClearDiskCacheAsync()
+    {
+        var web = _sessions.Values.FirstOrDefault()?.Web;
+        CoreWebView2Controller? temporary = null;
+        try
+        {
+            if (web is null)
+            {
+                temporary = await CreateController();
+                web = temporary?.CoreWebView2;
+            }
+            if (web is null) throw new InvalidOperationException("WebView2 unavailable");
+            await web.Profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.DiskCache);
+        }
+        finally { temporary?.Close(); }
+    }
+
     private void Tidy()
     {
         if (_disposed) return;
         var now = DateTimeOffset.Now;
-        foreach (var s in _sessions.Values.ToList())
+        int idleSlots = GameMode ? 0 : 1;
+        foreach (var s in _sessions.Values.OrderByDescending(x => x.LastUsed).ToList())
         {
             if (s.Visible || s.Playing) { if (s.Resting) s.Rouse(); continue; }
             var idle = now - s.LastUsed;
-            if (idle > CloseAfter && Keep?.Invoke(s) != true) { Close(s.Service); continue; }
-            if (idle > SleepAfter) s.Rest();
+            if (Keep?.Invoke(s) != true && (idle > CloseAfter || (--idleSlots < 0 && idle.TotalSeconds > (GameMode ? 8 : 30))))
+            { Close(s.Service); continue; }
+            if (idle > (GameMode ? TimeSpan.FromSeconds(6) : SleepAfter)) s.Rest();
         }
     }
 
@@ -116,6 +136,9 @@ internal sealed class WebPlayerHost : IDisposable
     // ---------- WebView2 ----------
 
     private Task<CoreWebView2Environment?> Environment2() => _env ??= CreateEnvironment();
+
+    // Start the shared runtime while Cueflow restores its queue. No extra page or player.
+    public void WarmUp() => _ = Environment2();
 
     /// <summary>Diagnostics: every process of the pages with its memory and the pages it holds.</summary>
     public async Task<string> DescribeProcessesAsync()
@@ -366,6 +389,10 @@ internal sealed class WebPlayerHost : IDisposable
         Changed?.Invoke();
     }
 
+    /// <summary>
+    /// Any script on the service's page can post here, not only Cueflow's own: the values are read with care, and a
+    /// message that still trips something is logged and dropped. An exception left to this event would close the app.
+    /// </summary>
     private void OnMessage(WebPlayerSession session, string json)
     {
         JsonObject? m;
@@ -373,7 +400,16 @@ internal sealed class WebPlayerHost : IDisposable
         catch { return; }
         if (m is null) return;
 
-        switch (m["type"]?.GetValue<string>())
+        try { Handle(session, m); }
+        catch (Exception ex) { Log.Warn($"Web player {session.Service.Name}: message '{Text(m, "type")}' dropped: {ex.Message}"); }
+    }
+
+    private static string? Text(JsonObject m, string key) =>
+        m[key] is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
+
+    private void Handle(WebPlayerSession session, JsonObject m)
+    {
+        switch (Text(m, "type"))
         {
             case "keysystems":
             {
@@ -391,8 +427,8 @@ internal sealed class WebPlayerHost : IDisposable
             {
                 // Sites probe many key systems (FairPlay, PlayReady...) and refusals are normal; only a failed
                 // licence session, or encrypted media while no key system was granted, means "needs browser".
-                var ev = m["event"]?.GetValue<string>();
-                var ks = m["keySystem"]?.GetValue<string>() ?? "";
+                var ev = Text(m, "event");
+                var ks = Text(m, "keySystem") ?? "";
                 if (ev == "granted" && ks.Length > 0) session.GrantedKeySystems.Add(ks);
                 if (ev != "refused") Log.Info($"Web player {session.Service.Name}: DRM {ev} {ks} {m["step"]} {m["message"]}");
                 // A licence of the track before, closed while the next one starts, is no failure; nor is anything on a page

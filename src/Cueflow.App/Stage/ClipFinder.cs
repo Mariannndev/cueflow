@@ -78,13 +78,13 @@ internal sealed class ClipFinder
     }
 
     // Every search loads YouTube in a hidden page (seconds of work, ~150 MB): one answer serves the look-ahead, the
-    // video and the choices. "Nothing fits" is kept a while too; only a page that did not answer is asked again at once.
+    // video and the choices. A timeout gets only a short cooldown, never a permanent "no video".
     private static readonly TimeSpan KeepNothing = TimeSpan.FromMinutes(30);
     private readonly Dictionary<string, Search> _searches = new();
 
     private static bool Reusable(Search s, TimeSpan keepNothing) =>
         !s.Task.IsCompleted || (!s.Task.IsFaulted && !s.Task.IsCanceled &&
-                                (s.Task.Result.Count > 0 || (!s.Unanswered && DateTime.UtcNow - s.At < keepNothing)));
+                                (s.Task.Result.Count > 0 || DateTime.UtcNow - s.At < (s.Unanswered ? TimeSpan.FromSeconds(25) : keepNothing)));
 
     /// <summary>Best videos for the song, best first (empty when nothing fits). A search made ahead of time is used again.</summary>
     public Task<IReadOnlyList<ClipCandidate>> SearchAsync(string artist, string title, TimeSpan duration)
@@ -105,7 +105,7 @@ internal sealed class ClipFinder
     {
         var found = await SearchOnceAsync(artist, title, duration, live: false, s);
         // No music video: the artist performing the song (a concert, a live session) is the next best thing.
-        return found.Count > 0 ? found : await SearchOnceAsync(artist, title, duration, live: true, s);
+        return found.Count > 0 || s.Unanswered ? found : await SearchOnceAsync(artist, title, duration, live: true, s);
     }
 
     private async Task<IReadOnlyList<ClipCandidate>> SearchOnceAsync(string artist, string title, TimeSpan duration, bool live, Search s)

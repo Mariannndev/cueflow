@@ -25,7 +25,7 @@ internal sealed class WebPlayerProvider : IMediaProvider
         _host.Message += OnMessage;
         _host.Changed += OnHostChanged;
         Shaper = new SoundShaper(() => _active, () => Volume);
-        _host.Keep = s => s == _active || s.PreparedUrl is not null || NeededSoon?.Invoke(s.Service) == true;
+        _host.Keep = s => s == _active || (s.PreparedUrl is not null && (DateTimeOffset.Now - s.LastUsed).TotalSeconds < 30) || NeededSoon?.Invoke(s.Service) == true;
     }
 
     public WebPlayerHost Host => _host;

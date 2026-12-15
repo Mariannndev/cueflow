@@ -1,5 +1,5 @@
 'use strict';
-// Everything that is a list of tracks: the two queues, the library, own playlists, artists' cards, and dragging between them.
+// Everything that is a list of tracks: the three queues, the library, own playlists, artists' cards, and dragging between them.
 
 // ---------- long lists: only the rows in view exist ----------
 const ROW = 52;
@@ -90,7 +90,7 @@ function trackRow(item, play, ref, extra = []) {
   const li = el('li', 'row'), pick = el('button', 'pick'), th = el('div', 'thumb'), t = el('div', 't');
   li.dataset.key = item.key;
   th.append(picture(item));
-  if (item.service && ref.from === 'search') th.append(badge(item.service));
+  if (item.service && (ref.from === 'search' || ref.fromQ === 'mix')) th.append(badge(item.service));
   const head = el('div', 'title');
   head.append(el('b', '', item.title));
   if (item.explicit) head.append(explicitBadge());
@@ -129,7 +129,8 @@ const AddMenu = (() => {
   return {
     open(anchor, add) {
       pick = add;
-      m.replaceChildren(item(W.playNext, 'next', 'i-next'), item(W.addEnd, 'end', 'i-plus'));
+      if (S.tab === 'mix') m.replaceChildren(item(W.addMine, 'end', 'i-queueadd'));
+      else m.replaceChildren(item(W.playNext, 'next', 'i-next'), item(W.addEnd, 'end', 'i-plus'));
       m.hidden = false;
       const r = anchor.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
       m.style.left = clamp(r.right - w, 8, innerWidth - w - 8) + 'px';
@@ -152,10 +153,36 @@ function pill(text, id, click) {
   return b;
 }
 
-// ---------- the two queues ----------
+// ---------- queues ----------
+Object.assign(Words.uk, { mix: 'Мікс', mixTitle: 'Усі вподобані', mixConnect: 'Підключити сервіс', mixEmpty: 'Уподобай трек у Spotify, SoundCloud або YouTube Music, і він з’явиться тут.' });
+Object.assign(Words.en, { mix: 'Mix', mixTitle: 'All liked songs', mixConnect: 'Connect a service', mixEmpty: 'Like a song on Spotify, SoundCloud or YouTube Music to see it here.' });
+let mixStatus = { loading: true };
+function mixBar(T) {
+  const bar = $('#mixbar'), play = $('#mixplay'), shuffle = $('#remix');
+  bar.hidden = S.tab !== 'mix';
+  if (bar.hidden) return;
+  const n = T.items.length;
+  const now = S.queueId === 'mix' && T.current === 0;
+  const action = now && S.playing ? W.pause : W.playall;
+  $('use', play).setAttribute('href', now && S.playing ? '#i-pause' : '#i-play');
+  $('#mixinfo').textContent = W.mixTitle + (n ? ' · ' + n : '') + (mixStatus.loading ? ' …' : '');
+  play.disabled = !n;
+  shuffle.disabled = n < 2;
+  label(play, action);
+  label(shuffle, W.shuffle);
+  play.onclick = () => { if (n) playRow('mix', T.items[0].key); };
+  shuffle.onclick = () => post({ cmd: 'mix', action: 'shuffle' });
+}
+function queueEmpty() {
+  if (S.tab !== 'mix') return el('li', 'empty', S.tab === 'mine' ? W.emptyMine : W.empty);
+  const row = el('li', 'empty', mixStatus.loading ? W.loading : W.mixEmpty);
+  if (mixStatus.connected === 0) row.append(pill(W.mixConnect, 'i-plus', () => $('#platbtn').click()));
+  return row;
+}
 S.tabs = { auto: { items: [], current: -1, editable: true, kind: 'queue' }, mine: { items: [], current: -1, editable: true, kind: 'queue' } };
 S.queueId = 'auto';
-S.tab = stored('tab', 'auto') === 'mine' ? 'mine' : 'auto';
+S.tabs.mix = { items: [], current: -1, editable: false, kind: 'queue' };
+S.tab = ['mine','mix'].includes(stored('tab')) ? stored('tab') : 'auto';
 const shownTab = () => S.tabs[S.tab];
 const rows = VList($('#rows'), () => {
   const T = shownTab();
@@ -196,12 +223,16 @@ function fade() {
 }
 function renderQueue() {
   const T = shownTab(), a = document.activeElement, held = a?.closest?.('#rows .row')?.dataset.key, onGrip = a?.classList?.contains('grip');
-  rows.set(T.items, queueRow, [], T.items.length ? [] : [el('li', 'empty', S.tab === 'mine' ? W.emptyMine : W.empty)]);
+  mixBar(T);
+  rows.set(T.items, queueRow, [], T.items.length ? [] : [queueEmpty()]);
   for (const b of $$('#qtabs button')) {
     b.setAttribute('aria-selected', b.dataset.tab === S.tab);
     b.classList.toggle('live', b.dataset.tab === S.queueId && !!S.track);
   }
-  $('#qnote').textContent = T.kind === 'history' ? W.history : T.items.length || '';
+  $('#qnote').textContent = S.tab === 'mix' ? '' : T.kind === 'history' ? W.history : T.items.length || '';
+  $('#qundo').hidden = !host || S.tab === 'mix';
+  label($('#qundo'), W.undo + ' (Ctrl+Z)');
+  $('#qundo').title = W.undo + ' (Ctrl+Z)';
   $('#qsave').hidden = S.tab !== 'mine' || !T.items.length;
   $('#qclear').hidden = S.tab !== 'mine' || !T.items.length;
   if (held) rows.each((li) => { if (li.dataset.key === held) ((onGrip && $('.grip', li)) || $('.pick', li)).focus({ preventScroll: true }); });
@@ -211,6 +242,7 @@ function showTab(id) {
   if (S.tab === id) return;
   S.tab = id;
   store('tab', id);
+  if (id === 'mix' && host) post({ cmd: 'mix' });
   $('#rows').scrollTop = 0;
   renderQueue();
   showCurrentRow();
@@ -220,7 +252,7 @@ function showCurrentRow() { if (S.tab === S.queueId && S.current >= 0) rows.reve
 function playRow(q, key) {
   const i = S.tabs[q].items.findIndex((x) => x.key === key);
   if (q === S.queueId) { playIndex(i); return; }
-  if (S.demo) { applyQueue({ id: q, ...S.tabs[q], current: i }); demoPlay(i); return; }
+  if (S.demo && q !== 'mix') { applyQueue({ id: q, ...S.tabs[q], current: i }); demoPlay(i); return; }
   followNext = true;
   post({ cmd: 'play', q, index: i, key });
 }
@@ -255,7 +287,7 @@ function insert(q, item, ref, at) {
 }
 // "+": behind the current track of the automatic queue, or at the end of the own one if that is open.
 function addTrack(item, message, where = 'end') {
-  if (host) { post({ ...message, q: S.tab, where }); return; }
+  if (host) { post({ ...message, q: S.tab === 'mix' ? 'mine' : S.tab, where }); return; }
   const T = shownTab();
   let at = T.current + 1;
   if (S.tab === 'mine') at = T.items.length;
@@ -263,6 +295,13 @@ function addTrack(item, message, where = 'end') {
   insert(S.tab, { ...item, manual: S.tab !== 'mine' }, {}, at);
   toast(W.added, () => { const i = T.items.findIndex((x) => x.key === item.key); if (i >= 0) removeRow(S.tab, item.key); });
 }
+$('#qundo').onclick = () => S.tab !== 'mix' && post({ cmd: 'undoQueue', q: S.tab });
+document.addEventListener('keydown', (e) => {
+  if (e.defaultPrevented || !e.ctrlKey || e.shiftKey || e.code !== 'KeyZ' || S.tab === 'mix' || !host ||
+      e.target.closest('input, textarea, select, [contenteditable]') || !$('#queue').classList.contains('open')) return;
+  e.preventDefault();
+  $('#qundo').click();
+});
 $('#qclear').onclick = () => {
   if (S.demo) { S.tabs.mine.items = []; S.tabs.mine.current = -1; renderQueue(); } else post({ cmd: 'clear', q: 'mine' });
 };
@@ -320,7 +359,7 @@ const Drag = (() => {
     tabTimer = 0;
     const own = Library.own();
     if (own && $('#library').classList.contains('open') && inside($('#library'), x, y)) return { own, ul: $('#liblist'), list: Library.rows, at: Library.rows.gapAt(y) };
-    if ($('#queue').classList.contains('open') && inside($('#queue'), x, y)) return { q: S.tab, ul: $('#rows'), list: rows, at: clamp(rows.gapAt(y), firstFree(S.tab), shownTab().items.length) };
+    if (S.tab !== 'mix' && $('#queue').classList.contains('open') && inside($('#queue'), x, y)) return { q: S.tab, ul: $('#rows'), list: rows, at: clamp(rows.gapAt(y), firstFree(S.tab), shownTab().items.length) };
     return null;
   }
   function loop() {

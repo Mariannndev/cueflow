@@ -4,7 +4,7 @@
   --text: #f7f7fa;
   --muted: #b9b9c4;
   --surf: #0f0f14;           /* the panels' dark tint: the palette's surface (set by the page from the settings) */
-  --m1: #ffc39c; --m2: #d48e76; --m3: #9f665e; /* the mascot's tones */
+  --m1: #ebeef4; --m2: #a2aec0; --m3: #626f86; --launch: #0b0d15; /* standalone page */
   --panel: rgb(from var(--surf) r g b / .64);
   --edge: rgba(255, 255, 255, .13);
   --axis: 56%;              /* the carousel's and the player's shared centre line */
@@ -27,41 +27,69 @@ svg .s, symbol .s { fill: none; stroke: currentColor; stroke-width: 2; stroke-li
 symbol .b { stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
 .flip { transform: scaleX(-1); }
 
-/* ---------- start: the mascot out of soft colour ---------- */
-#boot { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; align-content: center; gap: 22px; background: #0b0d14;
-  transition: opacity .55s ease, filter .55s ease, transform .55s ease; pointer-events: none; }
-#boot.done { opacity: 0; filter: blur(16px); transform: scale(1.04); }
-#boot .blobs { position: absolute; inset: -15%; filter: blur(48px) saturate(1.35);
-  background: radial-gradient(ellipse 60% 55% at 50% 48%, color-mix(in srgb, var(--m3) 42%, transparent), transparent 75%); }
-#boot .blobs i { --c: var(--m1); position: absolute; border-radius: 50%; mix-blend-mode: screen; will-change: transform;
-  background: radial-gradient(closest-side, var(--c), color-mix(in srgb, var(--c) 60%, transparent) 45%, transparent); }
-#boot .blobs i:nth-child(1) { left: 30%; top: 10%; width: 44vw; height: 70vh; animation: blob-a 6s ease-in-out infinite alternate; }
-#boot .blobs i:nth-child(2) { --c: var(--m3); left: 14%; top: 22%; width: 40vw; height: 62vh; animation: blob-b 7s ease-in-out infinite alternate; }
-#boot .blobs i:nth-child(3) { --c: var(--m2); right: 14%; top: 18%; width: 40vw; height: 62vh; animation: blob-c 7.5s ease-in-out infinite alternate; }
-#boot .blobs i:nth-child(4) { --c: var(--m2); left: 26%; top: 50%; width: 50vw; height: 48vh; animation: blob-a 8s ease-in-out infinite alternate-reverse; }
-@keyframes blob-a { to { transform: translate(4vw, -6vh) scale(1.12); } }
-@keyframes blob-b { to { transform: translate(7vw, 6vh) scale(.9); } }
-@keyframes blob-c { to { transform: translate(-7vw, 5vh) scale(1.1); } }
-#boot .mascot { position: relative; width: min(250px, 36vw); height: auto; overflow: visible; animation: boot-focus .9s cubic-bezier(.2, .8, .2, 1) both;
-  filter: drop-shadow(0 18px 40px rgba(0, 0, 0, .35)); }
-#boot .mascot rect { transition: fill .3s; transform-box: fill-box; transform-origin: center; }
-#boot .mascot .o { fill: var(--m3); } #boot .mascot .m { fill: var(--m2); } #boot .mascot .c { fill: var(--m1); } #boot .mascot .b { fill: var(--m2); }
-/* the cards fan out from behind the front one, then breathe while it waits */
-#boot .mascot .m.l { animation: fan-m-l 1.1s .15s cubic-bezier(.2, .8, .2, 1) both, breathe-l 2.4s 1.3s ease-in-out infinite; }
-#boot .mascot .m.r { animation: fan-m-r 1.1s .15s cubic-bezier(.2, .8, .2, 1) both, breathe-r 2.4s 1.3s ease-in-out infinite; }
-#boot .mascot .o.l { animation: fan-o-l 1.1s .25s cubic-bezier(.2, .8, .2, 1) both, breathe-l 2.4s 1.4s ease-in-out infinite; }
-#boot .mascot .o.r { animation: fan-o-r 1.1s .25s cubic-bezier(.2, .8, .2, 1) both, breathe-r 2.4s 1.4s ease-in-out infinite; }
-#boot .mascot .b { animation: bar 1.2s 1.1s ease-in-out infinite alternate; }
-#boot .mascot .b + .b { animation-delay: 1.4s; }
-@keyframes boot-focus { from { filter: blur(12px) drop-shadow(0 18px 40px rgba(0, 0, 0, 0)); transform: scale(.86); opacity: 0; } 45% { opacity: 1; } to { filter: blur(0) drop-shadow(0 18px 40px rgba(0, 0, 0, .35)); transform: none; } }
-@keyframes fan-m-l { from { transform: translateX(70%) scale(.9); } } @keyframes fan-m-r { from { transform: translateX(-70%) scale(.9); } }
-@keyframes fan-o-l { from { transform: translateX(150%) scale(.8); } } @keyframes fan-o-r { from { transform: translateX(-150%) scale(.8); } }
-@keyframes breathe-l { 50% { transform: translateX(-6%); } } @keyframes breathe-r { 50% { transform: translateX(6%); } }
-@keyframes bar { to { transform: scaleY(.62); } }
-#boot .name { position: relative; font: 600 22px/1 "Segoe UI Variable Display", "Segoe UI", sans-serif; letter-spacing: .02em; color: #f3f3f6;
-  animation: boot-name .8s .55s ease both; }
-@keyframes boot-name { from { opacity: 0; transform: translateY(8px); filter: blur(6px); } }
-@media (prefers-reduced-motion: reduce) { #boot *, #boot { animation: none !important; } }
+/* ---------- launch: a single wink opens the deck ---------- */
+#boot {
+  position: fixed; inset: 0; z-index: 100; overflow: hidden;
+  display: grid; place-content: center; justify-items: center; gap: clamp(16px, 3vh, 26px);
+  isolation: isolate; background-color: var(--launch);
+  background-image: radial-gradient(ellipse 49% 65% at 50% 45%, color-mix(in srgb, var(--m3) 24%, transparent), transparent 98%);
+  transition: opacity .32s ease-in-out;
+}
+#boot.done { opacity: 0; pointer-events: none; }
+#boot::before {
+  content: ""; z-index: -1; position: absolute; inset: 0; margin: auto; width: min(90vw, 890px); height: min(90vh, 640px);
+  background: radial-gradient(ellipse 43% 32% at 50% 44%, color-mix(in srgb, var(--m2) 24%, transparent), transparent),
+              radial-gradient(ellipse 26% 36% at 48% 37%, color-mix(in srgb, var(--m3) 28%, transparent), transparent);
+  animation: launch-light 1.1s ease-out both;
+}
+#boot .mascot {
+  width: min(244px, 43vw, 53vh); height: auto; overflow: visible;
+  filter: drop-shadow(0 14px 22px rgb(2 6 15 / .32));
+  animation: launch-mark .56s cubic-bezier(.2,.82,.26,1) both;
+}
+#boot .mascot rect, #boot .wink { transform-box: fill-box; transform-origin: center; }
+#boot .o, #boot .m { stroke: rgb(255 255 255 / .26); stroke-width: 2.5; }
+#boot .o { fill: var(--m3); animation: launch-fan .68s .42s both; }
+#boot .m { fill: var(--m2); animation: launch-fan .62s .32s both; }
+#boot .o.l { --fold: 145px; --tip: -8px; }
+#boot .o.r { --fold: -145px; --tip: 8px; }
+#boot .m.l { --fold: 92px; --tip: -5px; }
+#boot .m.r { --fold: -92px; --tip: 5px; }
+#boot .c { fill: var(--m1); stroke: rgb(255 255 255 / .75); stroke-width: 2; }
+#boot .b { fill: color-mix(in srgb, var(--m2) 60%, var(--m3)); }
+#boot .eye { animation: launch-eye .46s .30s both; }
+#boot .wink { stroke: color-mix(in srgb, var(--m2) 60%, var(--m3)); opacity: 0; animation: launch-wink .46s .30s both; }
+#boot .name {
+  font: 600 clamp(23px, 4.3vh, 30px)/1.15 "Segoe UI Variable Display", "Segoe UI", sans-serif;
+  letter-spacing: -.035em; color: var(--m1); animation: launch-name .55s .33s var(--out) both;
+}
+@keyframes launch-light { from { opacity: .18; transform: scale(.68); } }
+@keyframes launch-mark {
+  0% { opacity: 0; transform: translateY(6px) scale(.84); }
+  62% { opacity: 1; transform: translateY(-2px) scale(1.02); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes launch-fan {
+  0% { transform: translateX(var(--fold)) scale(.84); animation-timing-function: cubic-bezier(.2,.65,.25,1); }
+  73% { transform: translateX(var(--tip)); animation-timing-function: ease-in-out; }
+  100% { transform: none; }
+}
+@keyframes launch-eye {
+  0%, 100% { transform: none; opacity: 1; }
+  24%, 62% { transform: scale(1.26,.14); opacity: 1; }
+  27%, 59% { transform: scale(1.26,.14); opacity: 0; }
+}
+@keyframes launch-wink {
+  0%, 22%, 64%, 100% { opacity: 0; transform: scale(.7,.45); }
+  26%, 60% { opacity: 1; transform: none; }
+}
+@keyframes launch-name { from { opacity: 0; transform: translateY(7px); } }
+html.lite #boot *, html.lite #boot::before { animation: none; }
+html.lite #boot { transition-duration: .12s; }
+@media (prefers-reduced-motion: reduce) {
+  #boot *, #boot::before { animation: none !important; }
+  #boot { transition-duration: .12s; }
+}
 
 /* ---------- adding to the queue ---------- */
 .addmenu { position: fixed; z-index: 60; min-width: 210px; padding: 5px; border-radius: 14px; background: rgb(from var(--surf) r g b / .96);
@@ -204,7 +232,7 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
 #qtabs button:hover { color: var(--text); }
 #qtabs button[aria-selected=true] { background: rgba(255, 255, 255, .13); color: var(--text); }
 #qtabs button.live::after { content: ""; position: absolute; left: 50%; bottom: 1px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--accent); }
-#qsave, #qclear { width: 26px; height: 26px; margin-right: -4px; } #qsave svg, #qclear svg { width: 15px; height: 15px; }
+#qundo, #qsave, #qclear { width: 26px; height: 26px; margin-right: -4px; } #qundo svg, #qsave svg, #qclear svg { width: 15px; height: 15px; }
 #tileshead { margin: 10px 8px 6px; font-size: 11px; font-weight: 400; color: var(--muted); }
 #tiles { display: flex; gap: 8px; padding: 2px 7px 4px; overflow-x: auto; scrollbar-width: none; }
 #tiles::-webkit-scrollbar { display: none; }

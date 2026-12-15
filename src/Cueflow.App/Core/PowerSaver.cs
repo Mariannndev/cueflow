@@ -27,7 +27,7 @@ internal static class PowerSaver
         return s.ACLineStatus == 0 || s.SystemStatusFlag == 1;
     }
 
-    public static bool ShouldOptimize(AppConfig config) => config.OptimizedMode switch
+    public static bool ShouldOptimize(AppConfig config) => config.GameMode || config.OptimizedMode switch
     {
         "on" => true,
         "off" => false,
