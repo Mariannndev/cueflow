@@ -48,7 +48,6 @@ internal static class MiniPlayerTest
             Pump(150);
 
             // 1. Normal playing
-            player.SetSource("Spotify", Color.FromRgb(0x1D, 0xB9, 0x54), "spotify");
             player.SetAccent(Color.FromRgb(0x7A, 0xA2, 0xF7));
             player.SetTrack("Midnight City", "M83", cover);
             player.SetNeighbours(cover, cover);
@@ -74,7 +73,6 @@ internal static class MiniPlayerTest
             CaptureBoth(player, outDir, "03_long_text");
 
             // 4. No cover
-            player.SetSource("YouTube Music", Color.FromRgb(0xFF, 0x20, 0x38), "ytmusic");
             player.SetAccent(Color.FromRgb(0xE8, 0x83, 0x5C));
             player.SetTrack("Ніч яка місячна", "Українська народна пісня", null);
             player.SetState(true, TimeSpan.FromSeconds(70), TimeSpan.FromSeconds(220));
@@ -82,7 +80,6 @@ internal static class MiniPlayerTest
             CaptureBoth(player, outDir, "04_no_cover");
 
             // 5. Bright accent + liked
-            player.SetSource("Apple Music", Color.FromRgb(0xFA, 0x2D, 0x48), "applemusic");
             player.SetAccent(Color.FromRgb(0xFF, 0x4D, 0x9D));
             player.SetTrack("Blinding Lights", "The Weeknd", cover);
             player.SetState(true, TimeSpan.FromSeconds(132), TimeSpan.FromSeconds(200));
@@ -95,20 +92,15 @@ internal static class MiniPlayerTest
             Pump(300);
             CaptureBoth(player, outDir, "06_with_lyric");
 
-            // 7. Volume popup open
+            // 7. Muted (the slider stands on the player itself)
             player.SetLyric(null);
-            player.SetVolume(0.68);
+            player.SetVolume(0);
             Pump(240);
-            player.VolumePopup.IsOpen = true;
-            Pump(150);
-            CaptureBoth(player, outDir, "07_volume_open", includeVolumePopup: true);
-            player.VolumePopup.IsOpen = false;
-            Pump(80);
+            CaptureBoth(player, outDir, "07_muted");
 
             // 8. Disabled volume + hidden heart
             player.SetVolume(null);
             player.SetLiked(null);
-            player.SetSource("SoundCloud", Color.FromRgb(0xFF, 0x55, 0x00));
             player.SetAccent(Color.FromRgb(0x00, 0xE5, 0xA0));
             player.SetTrack("Strobe (Club Edit)", "deadmau5", cover);
             player.SetState(true, TimeSpan.FromSeconds(195), TimeSpan.FromSeconds(405));
@@ -125,35 +117,18 @@ internal static class MiniPlayerTest
         }
     }
 
-    private static void CaptureBoth(MiniPlayer player, string outDir, string name, bool includeVolumePopup = false)
+    private static void CaptureBoth(MiniPlayer player, string outDir, string name)
     {
-        RenderOver(player, DarkBg, Path.Combine(outDir, name + "_dark.png"), includeVolumePopup);
-        RenderOver(player, LightBg, Path.Combine(outDir, name + "_light.png"), includeVolumePopup);
+        RenderOver(player, DarkBg, Path.Combine(outDir, name + "_dark.png"));
+        RenderOver(player, LightBg, Path.Combine(outDir, name + "_light.png"));
     }
 
-    private static void RenderOver(MiniPlayer player, Color background, string filePath, bool includeVolumePopup)
+    private static void RenderOver(MiniPlayer player, Color background, string filePath)
     {
         if (player.Content is not FrameworkElement root || root.ActualWidth < 1 || root.ActualHeight < 1)
             return;
 
         Rect bounds = new(0, 0, root.ActualWidth, root.ActualHeight);
-        FrameworkElement? pop = null;
-        Rect popRect = Rect.Empty;
-
-        if (includeVolumePopup && player.VolumePopup.IsOpen && player.VolumePopupSurface is { ActualWidth: > 0, ActualHeight: > 0 } p)
-        {
-            var src = PresentationSource.FromVisual(root);
-            if (src?.CompositionTarget is not null)
-            {
-                Point rootScreen = root.PointToScreen(new Point(0, 0));
-                Point popScreen = p.PointToScreen(new Point(0, 0));
-                Matrix toDip = src.CompositionTarget.TransformFromDevice;
-                Vector delta = toDip.Transform(popScreen) - toDip.Transform(rootScreen);
-                pop = p;
-                popRect = new Rect(delta.X, delta.Y, p.ActualWidth, p.ActualHeight);
-                bounds.Union(popRect);
-            }
-        }
 
         double ox = -bounds.Left;
         double oy = -bounds.Top;
@@ -174,19 +149,6 @@ internal static class MiniPlayerTest
                 AlignmentY = AlignmentY.Top,
             };
             dc.DrawRectangle(rootBrush, null, new Rect(ox, oy, root.ActualWidth, root.ActualHeight));
-
-            if (pop is not null)
-            {
-                var popBrush = new VisualBrush(pop)
-                {
-                    Viewbox = new Rect(0, 0, pop.ActualWidth, pop.ActualHeight),
-                    ViewboxUnits = BrushMappingMode.Absolute,
-                    Stretch = Stretch.None,
-                    AlignmentX = AlignmentX.Left,
-                    AlignmentY = AlignmentY.Top,
-                };
-                dc.DrawRectangle(popBrush, null, new Rect(popRect.X + ox, popRect.Y + oy, popRect.Width, popRect.Height));
-            }
         }
 
         var bmp = new RenderTargetBitmap(pixelW, pixelH, 192, 192, PixelFormats.Pbgra32);

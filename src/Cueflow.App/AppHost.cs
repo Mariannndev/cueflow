@@ -215,7 +215,7 @@ internal sealed class AppHost : ApplicationContext
         webPlayers.Effects = _effects;
         _stage.UseEffects(_effects, webPlayers);
         _stage.UseAudio(_audio.GetFrame);
-        _island = new Island.IslandController(_config, _media, _playback, _lyrics, _stage, _audio.GetFrame);
+        _island = new Island.IslandController(_config, _media, _playback, _lyrics, _stage, _audio.GetFrame, _webPlayers.EnvironmentAsync);
         ShutdownGuard.Register("island", _island.Dispose);
         _together = new Together.TogetherController(_media, _playback, _queues, _catalogs);
         _stage.UseTogether(_together);
@@ -619,13 +619,22 @@ internal sealed class AppHost : ApplicationContext
 
     private async Task SnapMenus(string dir)
     {
-        foreach (var (name, menu) in new[] { ("menu-platforms", _mini.PlatformsMenu()), ("menu-main", _mini.MainMenu()) })
+        foreach (var (name, menu) in new[] { ("menu-main", _mini.MainMenu()) })
         {
             menu.StaysOpen = true;
+            if (!_mini.Window.IsVisible)
+            {
+                // The mini player may be hidden: open the menu at a fixed screen point instead.
+                menu.PlacementTarget = null;
+                menu.Placement = System.Windows.Controls.Primitives.PlacementMode.AbsolutePoint;
+                menu.HorizontalOffset = 200;
+                menu.VerticalOffset = 200;
+            }
             menu.IsOpen = true;
             await Task.Delay(600);
+            if (menu.ActualWidth < 1) { _diagOut?.WriteLine($"# snap {name}: the menu did not open"); menu.IsOpen = false; continue; }
             var w = new System.Windows.Media.Imaging.RenderTargetBitmap((int)(menu.ActualWidth * 2), (int)(menu.ActualHeight * 2), 192, 192, System.Windows.Media.PixelFormats.Pbgra32);
-            if (menu.ActualWidth > 0) w.Render(menu);
+            w.Render(menu);
             var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
             enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(w));
             using (var f = File.Create(Path.Combine(dir, name + ".png"))) enc.Save(f);

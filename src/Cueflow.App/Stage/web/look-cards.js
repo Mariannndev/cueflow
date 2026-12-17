@@ -15,17 +15,60 @@ const LookCards = (() => {
     h.dataset.section = id;
     return h;
   }
-  function range(field) {
+  function range(field, unit = '%') {
     const r = $('input', field), value = el('span');
     field.className = 'glow-range';
-    const sync = () => { value.textContent = r.value + '%'; r.setAttribute('aria-valuetext', value.textContent); };
+    const sync = () => { value.textContent = r.value + unit; r.setAttribute('aria-valuetext', value.textContent); };
     r.addEventListener('input', sync);
     sync();
     field.append(value);
     return field;
   }
 
+  // A part's own settings. `defs` is { key: [min, max, step, start, unit] }, or { key: true / false } for a switch;
+  // `fit` makes whatever was saved safe to use.
+  function fit(defs, saved) {
+    return Object.fromEntries(Object.entries(defs).map(([key, d]) => {
+      const v = saved?.[key];
+      return [key, typeof d === 'boolean' ? (typeof v === 'boolean' ? v : d) : Number.isFinite(v) ? clamp(v, d[0], d[1]) : d[3]];
+    }));
+  }
+  // The same settings as sliders and switches under a title with Reset; `change` gets { key: value }.
+  // `groups` is { key: heading }: the heading stands before that setting.
+  function sliders(title, defs, names, values, change, groups = {}) {
+    const box = el('section', 'glow-options'), head = el('div', 'glow-title'), reset = el('button', '', W.glowReset);
+    reset.type = 'button';
+    head.append(el('span', '', title), reset);
+    box.append(head);
+    const back = Object.entries(defs).map(([key, d]) => {
+      if (groups[key]) box.append(el('div', 'glow-sub', groups[key]));
+      const line = el('label'), r = el('input');
+      r.dataset.set = key;
+      if (typeof d === 'boolean') {
+        line.className = 'glow-check';
+        r.type = 'checkbox';
+        r.className = 'switch';
+        r.checked = values[key];
+        r.onchange = () => change({ [key]: r.checked });
+        line.append(el('span', '', names[key]), r);
+        box.append(line);
+        return () => { r.checked = d; change({ [key]: d }); };
+      }
+      const [min, max, step, start, unit] = d;
+      Object.assign(r, { type: 'range', min, max, step });
+      r.value = values[key];
+      paint(r);
+      r.oninput = () => { paint(r); change({ [key]: +r.value }); };
+      line.append(el('span', '', names[key]), r);
+      box.append(range(line, unit));
+      return () => { r.value = start; r.dispatchEvent(new Event('input')); };
+    });
+    reset.onclick = () => { for (const restore of back) restore(); };
+    return box;
+  }
+
   function sample(kind, key) {
+    if (Picks.has(key)) return Picks.sample(key);
     const preview = el('span', 'look-sample');
     preview.setAttribute('aria-hidden', 'true');
     if (kind.endsWith('Font')) {
@@ -161,5 +204,5 @@ const LookCards = (() => {
     show(active);
     if (scroll) panels.get(active).page.scrollTop = scroll;
   }
-  return { heading, mount, range };
+  return { heading, mount, range, fit, sliders };
 })();

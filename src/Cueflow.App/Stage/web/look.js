@@ -57,7 +57,6 @@ const Look = (() => {
     clock: { on: true, font: 'slim', size: 100, color: '', place: 'tc', h12: false, sec: false, date: false },
     lyrics: { style: 'fade', font: 'plain', size: 100, color: '', place: 'below', next: true },
     backdrop: 'clip',
-    vinyl: false,
   };
   const validStyle = (s) => (s && Object.hasOwn(Words.uk.styles, s) ? s : DEFAULT.lyrics.style);
   const validBackdrop = (b) => (b && Object.hasOwn(Words.uk.backdrops, b) ? b : DEFAULT.backdrop);
@@ -65,7 +64,7 @@ const Look = (() => {
     const lyrics = { ...DEFAULT.lyrics, ...v?.lyrics };
     lyrics.style = validStyle(lyrics.style);
     lyrics.size = clamp(+lyrics.size || DEFAULT.lyrics.size, 70, 300);
-    return { clock: { ...DEFAULT.clock, ...v?.clock }, lyrics, backdrop: validBackdrop(v?.backdrop), vinyl: !!v?.vinyl };
+    return { clock: { ...DEFAULT.clock, ...v?.clock }, lyrics, backdrop: validBackdrop(v?.backdrop) };
   };
   let L = mix(stored('look', null)), saving;
   const box = $('#look');
@@ -147,7 +146,6 @@ const Look = (() => {
     y.style.setProperty('--ink', T.color === 'cover' ? 'var(--accent)' : T.color || '#f7f7fa');
     clock(true);
     if (typeof Backdrop !== 'undefined') Backdrop.apply(L.backdrop);
-    if (typeof Vinyl !== 'undefined') Vinyl.apply(L.vinyl);
     roomSoon();
     lineShown = null;
     tick();
@@ -235,7 +233,7 @@ const Look = (() => {
   function render() {
     const scroll = $('.look-body:not([hidden])', box)?.scrollTop || 0;
     const fonts = Object.keys(FONTS), B = [], K = [], T = [];
-    B.push(field(W.backdropMode, select(null, 'backdrop', Object.entries(W.backdrops))), field(W.vinyl, check(null, 'vinyl')));
+    B.push(field(W.backdropMode, select(null, 'backdrop', Object.entries(W.backdrops))));
     K.push(field(W.clockOn, check('clock', 'on')));
     if (L.clock.on) K.push(
       field(W.font, fontSelect('clock', fonts)), field(W.size, size('clock', 40, 160)), field(W.color, color('clock')),
@@ -282,7 +280,6 @@ const Look = (() => {
     get clock() { return L.clock; },
     get lyrics() { return L.lyrics; },
     get backdrop() { return L.backdrop; },
-    get vinyl() { return L.vinyl; },
     words() {
       box.setAttribute('aria-label', W.look);
       $('#words textarea').placeholder = W.textHint;

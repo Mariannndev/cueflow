@@ -20,7 +20,7 @@ internal sealed class WebPlayerHost : IDisposable
     /// <summary>Lets the hidden pages start playback when Cueflow asks (no click inside the page is possible).</summary>
     // Hidden players and the wallpaper video sit behind other windows: Chromium must not treat them as occluded
     // (it would defer or pause their media).
-    private const string BrowserArgs = "--autoplay-policy=no-user-gesture-required " +
+    internal const string BrowserArgs = "--autoplay-policy=no-user-gesture-required " +
         // HardwareMediaKeyHandling: the pages do not register with Windows' media controls. Each would show up there
         // (and in the taskbar's media icons) as one more player with its site's icon; Cueflow has its own entry.
         "--disable-features=CalculateNativeWinOcclusion,HardwareMediaKeyHandling --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-media-suspend";
@@ -139,6 +139,9 @@ internal sealed class WebPlayerHost : IDisposable
 
     // Start the shared runtime while Cueflow restores its queue. No extra page or player.
     public void WarmUp() => _ = Environment2();
+
+    /// <summary>The browser the players run in, for other pages of Cueflow (the island's) to share.</summary>
+    public Task<CoreWebView2Environment?> EnvironmentAsync() => Environment2();
 
     /// <summary>Diagnostics: every process of the pages with its memory and the pages it holds.</summary>
     public async Task<string> DescribeProcessesAsync()

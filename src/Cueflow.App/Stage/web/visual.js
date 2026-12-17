@@ -5,18 +5,23 @@
 
 Object.assign(Words.uk, {
   viz: 'Візуалізатор', vizScene: 'Вигляд', vizStrength: 'Сила',
-  vizScenes: { off: 'Вимкнено', bars: 'Стовпчики знизу', ring: 'Кільце навколо обкладинки', wave: 'Хвиля', glow: 'Сяйво в такт' },
+  vizScenes: { off: 'Вимкнено', bars: 'Стовпчики знизу', ring: 'Кільце навколо обкладинки', wave: 'Хвиля', glow: 'Сяйво в такт',
+    ribbons: 'Північне сяйво' },
 });
 Object.assign(Words.en, {
   viz: 'Visualizer', vizScene: 'Look', vizStrength: 'Strength',
-  vizScenes: { off: 'Off', bars: 'Bars at the bottom', ring: 'Ring around the cover', wave: 'Wave', glow: 'Glow on the beat' },
+  vizScenes: { off: 'Off', bars: 'Bars at the bottom', ring: 'Ring around the cover', wave: 'Wave', glow: 'Glow on the beat',
+    ribbons: 'Aurora' },
 });
+
+Picks.words('vizScenes', 'music');
 
 const Viz = (() => {
   const N = 32;
   const V = { scene: 'off', strength: 100, ...Glow.defaults, ...stored('viz', null) };
   if (!Object.hasOwn(Words.uk.vizScenes, V.scene)) V.scene = 'off';
   Glow.normalize(V);
+  Fields.normalize(V);
   // Strength for the other scenes remains independent when the glow is adjusted or reset.
   V.vizStrength = clamp(Number.isFinite(V.vizStrength) ? V.vizStrength : V.strength, 40, 160);
   const cv = el('canvas');
@@ -44,12 +49,13 @@ const Viz = (() => {
       bands: Array.from({ length: N }, (_, i) => Math.max(0, .75 - i / 50 + .25 * Math.sin(t * 3 + i * .7) * Math.sin(t * 1.3 + i * .21) + (i < 4 ? .3 * Math.max(0, 1 - beat * 4) : 0))) });
   }
   function syncDemo() {
-    const active = S.demo && effective !== 'off' && !document.hidden && !reduced.matches;
+    const active = S.demo && effective !== 'off' && !document.hidden && !reduced.matches && (!Fields.has(effective) || S.playing);
     if (active && !demoTimer) demoTimer = setInterval(demoFrame, 33);
     if (!active && demoTimer) { clearInterval(demoTimer); demoTimer = 0; }
   }
-  for (const ev of ['visibilitychange', 'stage-demo', 'stage-prefs']) document.addEventListener(ev, syncDemo);
-  reduced.addEventListener('change', syncDemo);
+  for (const ev of ['visibilitychange', 'stage-demo', 'stage-prefs']) document.addEventListener(ev, () => { syncDemo(); wake(); });
+  reduced.addEventListener('change', () => { syncDemo(); wake(); });
+  new MutationObserver(() => { syncDemo(); wake(); }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 
   // Keep the saved preset intact. Only suppress a glow once a video is actually on
   // screen. Buffering or pausing on a visible frame must not flash the effect back on.
@@ -65,6 +71,8 @@ const Viz = (() => {
     effective = next;
     root.dataset.viz = next;
     if (next !== 'glow') Glow.release();
+    if (!Fields.has(next)) Fields.release();
+    if (!Picks.has(next)) Picks.release();
     size();
     syncDemo();
     post({ cmd: 'audio', who: 'viz', on: next !== 'off' });
@@ -119,8 +127,12 @@ const Viz = (() => {
     const s = V.vizStrength / 100;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, w, h);
-    scenes[effective]?.(s);
-    if (alive > .01 || !quiet) raf = requestAnimationFrame(draw); // at rest: 0 fps until the next frame
+    const keep = Fields.has(effective)
+      ? Fields.draw(g, effective, V.fields[effective], { dt, w, h, s, now, bass, pulse, level, quiet, rgb, accent, playing: S.playing })
+      : Picks.has(effective) ? Picks.music(g, effective, { dt, w, h, dpr, centre: centre() })
+      : (scenes[effective]?.(s), false);
+    if (alive > .01 || !quiet || keep) raf = requestAnimationFrame(draw); // at rest: 0 fps until the next frame
+    else last = 0;
   }
   // The middle cover: where the ring and the glow sit.
   function centre() {
@@ -198,6 +210,7 @@ const Viz = (() => {
     function renderOptions() {
       options.replaceChildren();
       if (V.scene === 'glow') options.append(Glow.panel(V, update));
+      else if (Picks.has(V.scene)) options.append(Picks.sliders(V.scene));
       else if (V.scene !== 'off') {
         const r = el('input');
         Object.assign(r, { type: 'range', min: 40, max: 160, step: 5 });
@@ -205,12 +218,16 @@ const Viz = (() => {
         paint(r);
         r.oninput = () => { paint(r); update({ vizStrength: +r.value }); };
         options.append(LookCards.range(field(W.vizStrength, r)));
+        if (Fields.has(V.scene)) options.append(Fields.panel(V.scene, V.fields[V.scene], (patch) => {
+          Object.assign(V.fields[V.scene], patch);
+          update({ fields: V.fields });
+        }));
       }
     }
     sel.onchange = () => {
       update({ scene: sel.value });
       renderOptions();
-      if (V.scene === 'glow') requestAnimationFrame(() => options.scrollIntoView({ block: 'nearest' }));
+      if (V.scene === 'glow' || Fields.has(V.scene) || Picks.has(V.scene)) requestAnimationFrame(() => options.scrollIntoView({ block: 'nearest' }));
     };
     section.append(LookCards.heading('viz', W.viz), field(W.vizScene, sel), options);
     box.append(section);

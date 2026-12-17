@@ -10,11 +10,11 @@ if (new URLSearchParams(location.search).has('lite')) document.documentElement.c
 <link rel="stylesheet" href="frost.css">
 <link rel="stylesheet" href="stage.css">
 <link rel="stylesheet" href="backdrop.css">
-<link rel="stylesheet" href="vinyl.css">
 <link rel="stylesheet" href="lyrics-styles.css">
 <link rel="stylesheet" href="extras.css">
 <link rel="stylesheet" href="players.css">
 <link rel="stylesheet" href="look-cards.css">
+<link rel="stylesheet" href="picks.css">
 </head>
 <body>
 <!-- Shown once per app launch. Keep the folded cards inside the face at frame zero. -->
@@ -101,7 +101,6 @@ if (new URLSearchParams(location.search).has('lite')) document.documentElement.c
   <video id="canvas" muted loop playsinline></video>
   <video id="localvideo" muted loop playsinline></video>
   <div id="clip"><div id="yt"></div></div>
-  <canvas id="scene"></canvas>
   <div class="dim"></div><div class="scrim"></div><div class="grain"></div>
 </div>
 
@@ -226,15 +225,17 @@ if (new URLSearchParams(location.search).has('lite')) document.documentElement.c
 <script src="stage.js"></script>
 <script src="lists.js"></script>
 <script src="look-cards.js"></script>
+<script src="picks.js"></script>
 <script src="look.js"></script>
 <script src="backdrop.js"></script>
-<script src="vinyl.js"></script>
 <script src="fx.js"></script>
 <script src="sleep.js"></script>
 <script src="clips.js"></script>
 <script src="glow.js"></script>
+<script src="fields.js"></script>
 <script src="visual.js"></script>
 <script src="stickers.js"></script>
+<script src="decks.js"></script>
 <script src="layout.js"></script>
 <script src="players.js"></script>
 <script src="artist.js"></script>

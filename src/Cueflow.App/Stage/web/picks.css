@@ -1,0 +1,3 @@
+/* The picked music scenes: their pictures in the look panel. */
+.look-sample.pick { height: auto; aspect-ratio: 16 / 9; padding: 0; background: #0b0c12; }
+.look-sample.pick img { width: 100%; height: 100%; object-fit: cover; display: block; }

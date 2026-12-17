@@ -71,6 +71,8 @@ internal static class Program
             return Lyrics.GeniusTest.Run(args);
         if (args.Length >= 2 && args[0] == "--island-snap")
             return Island.IslandTest.Run(args[1]);
+        if (args.Length >= 4 && args[0] == "--island-bench")
+            return Island.IslandTest.Bench(args);
         if (args.Length >= 2 && args[0] == "--mini-snap")
             return Player.MiniPlayerTest.Run(args[1]);
         if (args.Length >= 2 && args[0] == "--settings-snap")

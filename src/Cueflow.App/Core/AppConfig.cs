@@ -528,6 +528,9 @@ internal sealed class IslandSettings
 
     /// <summary>left, center or right, under the top edge of the main screen.</summary>
     public string Place { get; set; } = "center";
+
+    /// <summary>A look picked in the gallery (claude-island-2), drawn by a page; empty: the plain island.</summary>
+    public string Look { get; set; } = "";
 }
 
 internal sealed class MiniSettings

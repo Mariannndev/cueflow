@@ -21,7 +21,7 @@ const Words = {
     playsOf: (n) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'прослуховування' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'прослуховування' : 'прослуховувань'}`,
     minutesOf: (n) => `${n} хв`, hoursOf: (n) => `${String(n).replace('.', ',')} год`, karaokeHint: 'Esc або клік — назад', popular: 'Популярні', albums: 'Альбоми', follow: 'Підписатися', following: 'Ви підписані', allTracks: 'Усі треки', recommend: (n) => `Рекомендації на ${n}`, toCueflow: 'Назад до Cueflow', addMine: 'Додати в мою чергу', siteHint: 'Відкрийте трек, альбом або плейлист і додайте його у свою чергу',
     clock: 'Годинник', clockOn: 'Показувати', font: 'Шрифт', fontGroups: { sans: 'Прості', serif: 'Із засічками', hand: 'Рукописні', bold: 'Виразні', mono: 'Моноширинні' }, size: 'Розмір', color: 'Колір', place: 'Місце', h12: '12 годин', sec: 'Секунди', date: 'Дата', style: 'Поява', nextLine: 'Наступний рядок', colorWhite: 'Білий', colorCover: 'Як обкладинка', colorOwn: 'Свій колір', ownText: 'Вставити свій текст', textHint: 'Вставте текст пісні. Можна з часом: [00:12.50] рядок. Порожньо: шукати знову.', noTrack: 'Спочатку увімкніть трек',
-    clockPlaces: { tc: 'Вгорі посередині', tl: 'Вгорі ліворуч', tr: 'Вгорі праворуч', bl: 'Внизу ліворуч', br: 'Внизу праворуч' }, lyricPlaces: { below: 'Під плеєром', above: 'Над обкладинками', bottom: 'Внизу екрана' }, styles: { fade: 'Плавно', slide: 'Знизу вгору', words: 'По слову', type: 'Друкарська машинка', karaoke: 'Караоке', lift: 'Підсвітка слів', focus: 'Із розмиття', wave: 'Хвиля', glow: 'Сяйво', stack: 'Каскад', drop: 'Падіння літер', unfold: 'З центру', flap: 'Табло', flip: 'Переворот 3D', pop: 'Пружні слова', caret: 'Курсор', shine: 'Промінь', zoom: 'З масштабу' }, backdrop: 'Фон', backdropMode: 'Режим', backdrops: { clip: 'Кліп', cover: 'Лише обкладинка', rain: 'Дощ на склі', snow: 'Снігопад', neon: 'Неонові лінії', stars: 'Зоряне небо', aurora: 'Північне сяйво', bokeh: 'Боке' }, vinyl: 'Вінілова платівка', history: 'нещодавні', added: 'Додано в чергу', sources: 'Музичні платформи', open: 'Відкрити' , otherSignin: 'Увійти в іншу площадку', sleep: 'Таймер сну', sleepOff: 'Музика грає без обмеження.', sleepEnd: 'Кінець треку', sleepAtEnd: 'Пауза після цього треку.', sleepLeft: 'Пауза через', sleepMin: 'хв', deleted: 'Видалено:', fx: 'Звукові ефекти', fxNames: { off: 'Вимк.', nightcore: 'Nightcore', slowed: 'Slowed + Reverb', '8d': '8D', bass: 'Бас', echo: 'Відлуння', underwater: 'Під водою', radio: 'Старе радіо', karaoke: 'Мінус голос' }, fxRoom: 'Розмір залу', fxEchoMs: 'Крок відлуння', fxTurn: 'Коло 8D', fxMuffle: 'Приглушення', fxThin: 'Тонкий звук', fxWarmth: 'Теплий перегруз', fxWidth: 'Ширина стерео', fxKaraoke: 'Прибрати голос', fxKeepPitch: 'Швидкість без зміни тону', fxEq: 'Еквалайзер', fxReverb: 'Реверберація', fxSpeed: 'Швидкість', fxEcho: 'Відлуння', fx8d: '8D-звук', fxLimited: 'Цей сервіс віддає захищений звук, тому тут можна змінити лише швидкість. Еквалайзер та інші ефекти з’являться на YouTube Music, SoundCloud і ваших файлах.', explicit: 'Нецензурний вміст', toNow: 'До поточного треку' },
+    clockPlaces: { tc: 'Вгорі посередині', tl: 'Вгорі ліворуч', tr: 'Вгорі праворуч', bl: 'Внизу ліворуч', br: 'Внизу праворуч' }, lyricPlaces: { below: 'Під плеєром', above: 'Над обкладинками', bottom: 'Внизу екрана' }, styles: { fade: 'Плавно', slide: 'Знизу вгору', words: 'По слову', type: 'Друкарська машинка', karaoke: 'Караоке', lift: 'Підсвітка слів', focus: 'Із розмиття', wave: 'Хвиля', glow: 'Сяйво', stack: 'Каскад', drop: 'Падіння літер', unfold: 'З центру', flap: 'Табло', flip: 'Переворот 3D', pop: 'Пружні слова', caret: 'Курсор', shine: 'Промінь', zoom: 'З масштабу' }, backdrop: 'Фон', backdropMode: 'Режим', backdrops: { clip: 'Кліп', cover: 'Лише обкладинка' }, history: 'нещодавні', added: 'Додано в чергу', sources: 'Музичні платформи', open: 'Відкрити' , otherSignin: 'Увійти в іншу площадку', sleep: 'Таймер сну', sleepOff: 'Музика грає без обмеження.', sleepEnd: 'Кінець треку', sleepAtEnd: 'Пауза після цього треку.', sleepLeft: 'Пауза через', sleepMin: 'хв', deleted: 'Видалено:', fx: 'Звукові ефекти', fxNames: { off: 'Вимк.', nightcore: 'Nightcore', slowed: 'Slowed + Reverb', '8d': '8D', bass: 'Бас', echo: 'Відлуння', underwater: 'Під водою', radio: 'Старе радіо', karaoke: 'Мінус голос' }, fxRoom: 'Розмір залу', fxEchoMs: 'Крок відлуння', fxTurn: 'Коло 8D', fxMuffle: 'Приглушення', fxThin: 'Тонкий звук', fxWarmth: 'Теплий перегруз', fxWidth: 'Ширина стерео', fxKaraoke: 'Прибрати голос', fxKeepPitch: 'Швидкість без зміни тону', fxEq: 'Еквалайзер', fxReverb: 'Реверберація', fxSpeed: 'Швидкість', fxEcho: 'Відлуння', fx8d: '8D-звук', fxLimited: 'Цей сервіс віддає захищений звук, тому тут можна змінити лише швидкість. Еквалайзер та інші ефекти з’являться на YouTube Music, SoundCloud і ваших файлах.', explicit: 'Нецензурний вміст', toNow: 'До поточного треку' },
   en: { queue: 'Queue', search: 'Search', lyrics: 'Lyrics', exit: 'To the mini player', settings: 'Settings', library: 'Library', like: 'Like', unlike: 'Remove from liked', liked: 'Liked', playlists: 'Playlists', artists: 'Artists', back: 'Back', loading: 'Loading…', signin: 'Sign in', signedOut: 'Sign in to see your playlists, liked tracks and artists here.', playall: 'Play all', libempty: 'Nothing here yet', now: 'playing now', prev: 'Previous track', next: 'Next track', play: 'Play', pause: 'Pause',
     mute: 'Mute', unmute: 'Unmute', volume: 'Volume', seek: 'Seek', close: 'Close', add: 'Add to queue', playNext: 'Play next', addEnd: 'Add to the end of the queue', undo: 'Undo', byHand: 'Added by you', move: 'Move: drag, or Alt + arrows',
     covers: 'Covers. Arrows and the wheel browse, Enter or the button plays', demo: 'Demo mode, no sound', placeholder: 'Track or artist', searching: 'Searching…', nothing: 'Nothing found',
@@ -31,7 +31,7 @@ const Words = {
     periods: { day: 'Today', week: 'Week', month: 'Month', year: 'Year', all: 'All time' }, topArtists: 'Top artists', topTracks: 'Top tracks',
     playsOf: (n) => `${n} play${n === 1 ? '' : 's'}`, minutesOf: (n) => `${n} min`, hoursOf: (n) => `${n} h`, karaokeHint: 'Esc or a click: back', popular: 'Popular', albums: 'Albums', follow: 'Follow', following: 'Following', allTracks: 'All tracks', recommend: (n) => `Suggestions on ${n}`, toCueflow: 'Back to Cueflow', addMine: 'Add to my queue', siteHint: 'Open a track, an album or a playlist and add it to your queue',
     clock: 'Clock', clockOn: 'Show', font: 'Font', fontGroups: { sans: 'Plain', serif: 'Serif', hand: 'Handwritten', bold: 'Bold', mono: 'Monospaced' }, size: 'Size', color: 'Colour', place: 'Place', h12: '12 hours', sec: 'Seconds', date: 'Date', style: 'Appears', nextLine: 'Next line', colorWhite: 'White', colorCover: 'Like the cover', colorOwn: 'Own colour', ownText: 'Paste your own text', textHint: 'Paste the words. Times are fine too: [00:12.50] line. Empty: look them up again.', noTrack: 'Start a track first',
-    clockPlaces: { tc: 'Top middle', tl: 'Top left', tr: 'Top right', bl: 'Bottom left', br: 'Bottom right' }, lyricPlaces: { below: 'Under the player', above: 'Above the covers', bottom: 'Bottom of the screen' }, styles: { fade: 'Smoothly', slide: 'From below', words: 'Word by word', type: 'Typewriter', karaoke: 'Karaoke', lift: 'Word highlight', focus: 'Focus in', wave: 'Wave', glow: 'Accent glow', stack: 'Line stack', drop: 'Letter drop', unfold: 'Centre unfold', flap: 'Split-flap', flip: '3D flip', pop: 'Word bounce', caret: 'Caret type', shine: 'Sweep shine', zoom: 'Zoom settle' }, backdrop: 'Background', backdropMode: 'Mode', backdrops: { clip: 'Music video', cover: 'Cover only', rain: 'Rain on glass', snow: 'Falling snow', neon: 'Neon lines', stars: 'Starry sky', aurora: 'Soft aurora', bokeh: 'Floating bokeh' }, vinyl: 'Vinyl record', history: 'recent', added: 'Added to the queue', sources: 'Music platforms', open: 'Open', otherSignin: 'Sign in to another platform', sleep: 'Sleep timer', sleepOff: 'Music plays with no limit.', sleepEnd: 'End of track', sleepAtEnd: 'Pause after this track.', sleepLeft: 'Pause in', sleepMin: 'min', deleted: 'Deleted:', fx: 'Sound effects', fxNames: { off: 'Off', nightcore: 'Nightcore', slowed: 'Slowed + Reverb', '8d': '8D', bass: 'Bass', echo: 'Echo', underwater: 'Underwater', radio: 'Old radio', karaoke: 'Instrumental' }, fxRoom: 'Room size', fxEchoMs: 'Echo time', fxTurn: '8D turn', fxMuffle: 'Muffle', fxThin: 'Thin sound', fxWarmth: 'Warm drive', fxWidth: 'Stereo width', fxKaraoke: 'Remove vocals', fxKeepPitch: 'Speed keeps pitch', fxEq: 'Equalizer', fxReverb: 'Reverb', fxSpeed: 'Speed', fxEcho: 'Echo', fx8d: '8D audio', fxLimited: 'This service plays protected sound, so only the speed can be changed here. The equalizer and other effects appear on YouTube Music, SoundCloud and your own files.', explicit: 'Explicit', toNow: 'Jump to playing track' },
+    clockPlaces: { tc: 'Top middle', tl: 'Top left', tr: 'Top right', bl: 'Bottom left', br: 'Bottom right' }, lyricPlaces: { below: 'Under the player', above: 'Above the covers', bottom: 'Bottom of the screen' }, styles: { fade: 'Smoothly', slide: 'From below', words: 'Word by word', type: 'Typewriter', karaoke: 'Karaoke', lift: 'Word highlight', focus: 'Focus in', wave: 'Wave', glow: 'Accent glow', stack: 'Line stack', drop: 'Letter drop', unfold: 'Centre unfold', flap: 'Split-flap', flip: '3D flip', pop: 'Word bounce', caret: 'Caret type', shine: 'Sweep shine', zoom: 'Zoom settle' }, backdrop: 'Background', backdropMode: 'Mode', backdrops: { clip: 'Music video', cover: 'Cover only' }, history: 'recent', added: 'Added to the queue', sources: 'Music platforms', open: 'Open', otherSignin: 'Sign in to another platform', sleep: 'Sleep timer', sleepOff: 'Music plays with no limit.', sleepEnd: 'End of track', sleepAtEnd: 'Pause after this track.', sleepLeft: 'Pause in', sleepMin: 'min', deleted: 'Deleted:', fx: 'Sound effects', fxNames: { off: 'Off', nightcore: 'Nightcore', slowed: 'Slowed + Reverb', '8d': '8D', bass: 'Bass', echo: 'Echo', underwater: 'Underwater', radio: 'Old radio', karaoke: 'Instrumental' }, fxRoom: 'Room size', fxEchoMs: 'Echo time', fxTurn: '8D turn', fxMuffle: 'Muffle', fxThin: 'Thin sound', fxWarmth: 'Warm drive', fxWidth: 'Stereo width', fxKaraoke: 'Remove vocals', fxKeepPitch: 'Speed keeps pitch', fxEq: 'Equalizer', fxReverb: 'Reverb', fxSpeed: 'Speed', fxEcho: 'Echo', fx8d: '8D audio', fxLimited: 'This service plays protected sound, so only the speed can be changed here. The equalizer and other effects appear on YouTube Music, SoundCloud and your own files.', explicit: 'Explicit', toNow: 'Jump to playing track' },
 };
 let W = Words.uk;
 
@@ -168,42 +168,50 @@ const KEYS = [ // by distance from the middle: x, y, scale, angle, darkening, op
   { x: 264, y: 24, s: 0.62, r: 38, d: 0.46, o: 1 },
   { x: 330, y: 32, s: 0.5, r: 44, d: 0.7, o: 0 },
 ];
-// The carousel's shape (chosen in the look panel, see layout.js): a row, a column at the side, lying flat, or one cover.
+// Layout chooses the shape. Decks supplies the adjustable ones.
 let deck = 'row';
 function focusIndex() {
   const i = S.items.findIndex((t) => t.key === focusKey);
   return i < 0 ? clamp(S.current, 0, Math.max(0, S.items.length - 1)) : i;
 }
+function placeClassic(c, i, span) {
+  const v = Decks.values[deck] || Decks.values.row, spread = (v.spread ?? 100) / 100;
+  const off = i - P, a = Math.min(3, Math.abs(off)), side = Math.sign(off);
+  const k = Math.min(2, Math.floor(a)), f = a - k, A = KEYS[k], B = KEYS[k + 1];
+  const m = (p) => A[p] + (B[p] - A[p]) * f;
+  // The focus setting makes the neighbours smaller, softer and darker on top of the shape's own look.
+  const look = Decks.focus(v, a, deck === 'single' ? 1.22 - Math.min(1, a) * .3 : m('s'), m('d'));
+  const angle = reduced.matches ? 0 : -m('r') * side, x = m('x') * side, sc = look.scale.toFixed(4);
+  c.el.style.transform =
+    deck === 'column' ? `translate(0px, ${((x * 1.1 + side * Math.min(1, a) * 122) * spread).toFixed(2)}px) rotateX(${(-angle * .9).toFixed(2)}deg) scale(${sc})`
+    : deck === 'single' ? `translate(${(x * 1.7).toFixed(2)}px, 0px) scale(${sc})`
+    : `translate(${(x * spread).toFixed(2)}px, ${m('y').toFixed(2)}px) rotateY(${angle.toFixed(2)}deg) scale(${sc})`;
+  c.el.style.perspectiveOrigin = '';
+  c.el.style.zIndex = 100 - Math.round(a * 10);
+  c.el.style.opacity = deck === 'single' ? clamp(1 - a * 1.6, 0, 1) : span === 1 ? clamp(2 - a, 0, 1) : m('o');
+  c.shade.style.opacity = look.dark;
+  Decks.blur(c, look.blur);
+  // A neighbour's caption keeps to the part of its card the middle one doesn't cover; far ones have none.
+  const pad = Math.min(1, a) * 78 * spread;
+  const across = deck === 'row';
+  c.cap.style.paddingLeft = (across && side > 0 ? pad : 0) + 'px';
+  c.cap.style.paddingRight = (across && side < 0 ? pad : 0) + 'px';
+  c.cap.style.opacity = !across ? clamp(1 - a * 2, 0, 1) : a <= 1 ? 1 - a * 0.42 : clamp(0.58 - (a - 1) * 1.2, 0, 1);
+}
 function layout() {
   const span = innerWidth <= 640 ? 1 : 2, mid = Math.round(P);
   const first = Math.max(0, Math.ceil(P - span - 0.999)), last = Math.min(S.items.length - 1, Math.floor(P + span + 0.999));
-  const wanted = new Set(S.items.slice(first, last + 1).map((t) => t.key));
+  const poses = deck === 'fan' && Decks.frame(P, S.items.length, span);
+  const indices = poses ? [...poses.keys()] : Array.from({ length: last - first + 1 }, (_, i) => first + i);
+  const wanted = new Set(indices.map(i => S.items[i].key));
   for (const [key, c] of cards) if (!wanted.has(key)) { c.el.remove(); cards.delete(key); }
-  for (let i = first; i <= last; i++) {
+  for (const i of indices) {
     const item = S.items[i];
     let c = cards.get(item.key);
     if (!c) { c = makeCard(item); cards.set(item.key, c); $('#cards').append(c.el); }
     c.index = i;
-    const off = i - P, a = Math.min(3, Math.abs(off)), side = Math.sign(off);
-    const k = Math.min(2, Math.floor(a)), f = a - k, A = KEYS[k], B = KEYS[k + 1];
-    const m = (p) => A[p] + (B[p] - A[p]) * f;
-    const angle = reduced.matches ? 0 : -m('r') * side, x = m('x') * side, sc = m('s').toFixed(4);
-    c.el.style.transform =
-      deck === 'column' ? `translate(0px, ${(x * 1.1 + side * Math.min(1, a) * 122).toFixed(2)}px) rotateX(${(-angle * .9).toFixed(2)}deg) scale(${sc})`
-      : deck === 'flat' ? `translate(${(x * 1.12).toFixed(2)}px, ${(-m('y') * 1.4).toFixed(2)}px) scale(${sc})`
-      : deck === 'single' ? `translate(${(x * 1.7).toFixed(2)}px, 0px) scale(${(1.22 - Math.min(1, a) * .3).toFixed(4)})`
-      : `translate(${x.toFixed(2)}px, ${m('y').toFixed(2)}px) rotateY(${angle.toFixed(2)}deg) scale(${sc})`;
-    // Lying flat, all covers lean back towards one point in the middle.
-    c.el.style.perspectiveOrigin = deck === 'flat' ? `${(50 - off * 70).toFixed(1)}% -40%` : '';
-    c.el.style.zIndex = 100 - Math.round(a * 10);
-    c.el.style.opacity = deck === 'single' ? clamp(1 - a * 1.6, 0, 1) : span === 1 ? clamp(2 - a, 0, 1) : m('o');
-    c.shade.style.opacity = m('d');
-    // A neighbour's caption keeps to the part of its card the middle one doesn't cover; far ones have none.
-    const pad = Math.min(1, a) * 78;
-    const across = deck === 'row' || deck === 'flat';
-    c.cap.style.paddingLeft = (across && side > 0 ? pad : 0) + 'px';
-    c.cap.style.paddingRight = (across && side < 0 ? pad : 0) + 'px';
-    c.cap.style.opacity = !across ? clamp(1 - a * 2, 0, 1) : a <= 1 ? 1 - a * 0.42 : clamp(0.58 - (a - 1) * 1.2, 0, 1);
+    if (poses) Decks.place(c, poses.get(i));
+    else placeClassic(c, i, span);
     c.el.classList.toggle('mid', i === mid);
     c.el.classList.toggle('other', i !== S.current);
     c.el.classList.toggle('now', i === S.current); // what plays is marked on its own cover, wherever the carousel looks
@@ -239,7 +247,8 @@ function glide(to, ms = 300) {
   const from = P, t0 = performance.now();
   const step = (now) => {
     const t = clamp((now - t0) / ms, 0, 1);
-    P = from + (to - from) * (1 - Math.pow(1 - t, 3));
+    const ease = 1 - Math.pow(1 - t, 3);
+    P = from + (to - from) * ease;
     layout();
     if (t < 1) anim = requestAnimationFrame(step);
   };
@@ -261,18 +270,18 @@ function focusOn(i, ms) {
 }
 
 (() => { // swipe, drag, click, wheel
-  const box = $('#carousel');
+  const box = $('#carousel'), upright = () => deck === 'column';
   let d = null, wheel = 0, wheelAt = 0;
   box.addEventListener('pointerdown', (e) => {
     if (e.button) return;
     cancelAnimationFrame(anim);
     clearTimeout(settle);
-    const at = deck === 'column' ? e.clientY : e.clientX;
-    d = { x: at, p: P, moved: false, vx: 0, lx: at, lt: e.timeStamp, card: e.target.closest('.card')?.dataset.key, go: !!e.target.closest('.go') };
+    const at = upright() ? e.clientY : e.clientX, path = e.composedPath(), hit = (c) => path.find((n) => n.classList?.contains(c));
+    d = { x: at, p: P, moved: false, vx: 0, lx: at, lt: e.timeStamp, card: hit('card')?.dataset.key, go: !!hit('go') };
   });
   box.addEventListener('pointermove', (e) => {
     if (!d) return;
-    const at = deck === 'column' ? e.clientY : e.clientX, dx = at - d.x; // a column turns up and down
+    const at = upright() ? e.clientY : e.clientX, dx = at - d.x; // a column turns up and down
     if (!d.moved && Math.abs(dx) < 6) return;
     if (!d.moved) box.setPointerCapture(e.pointerId); // only now, so a plain press on the play button stays a click
     d.moved = true;
@@ -281,9 +290,10 @@ function focusOn(i, ms) {
     d.lx = at;
     d.lt = e.timeStamp;
     const max = Math.max(0, S.items.length - 1);
-    let p = d.p - dx / (deck === 'column' ? 125 : deck === 'single' ? 260 : 156);
+    const step = Decks.drag(deck);
+    let p = d.p - dx / step;
     if (p < 0) p *= 0.3; else if (p > max) p = max + (p - max) * 0.3;
-    P = p;
+    P = deck === 'fan' ? clamp(p, -.45, max + .45) : p;
     layout();
   });
   const up = (e) => {

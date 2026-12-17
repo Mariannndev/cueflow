@@ -45,6 +45,8 @@ html:not([data-viz]) #viz, html[data-viz=off] #viz { display: none; }
 .glow-options { margin: 6px 0 10px; }
 .glow-title, .glow-check, .glow-colors { display: flex; align-items: center; justify-content: space-between; min-height: 32px; font-size: 12px; }
 .glow-title { color: var(--muted); }
+.glow-sub { margin: 9px 0 1px; font-size: 11px; font-weight: 600; color: var(--muted); }
+.glow-options .glow-sub:nth-child(2) { margin-top: 2px; }
 .glow-title button, .glow-colors button, .glow-gallery button {
   appearance: none; padding: 0; border: 0; background: none; font: inherit; border-radius: 10px; cursor: pointer;
 }
@@ -98,11 +100,9 @@ html.lite .stickeredit { -webkit-backdrop-filter: none; backdrop-filter: none; b
 .stickeradd { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 6px; }
 
 /* ---------- layout: the carousel's shape and the lyrics' side (layout.js) ---------- */
-/* Lying flat: each cover leans back from its bottom edge; the captions stay upright under them. */
-html[data-deck=flat] .card { perspective: 620px; }
-html[data-deck=flat] .card .cover { transform: rotateX(46deg); transform-origin: 50% 100%; }
-html[data-deck=flat] .card.mid .cover { transform: rotateX(34deg); }
-html[data-deck=flat] .cap { margin-top: 4px; }
+/* The fan projects each cover locally, so a turn never pushes an outer corner past the mask. */
+html[data-deck=fan] #cards { perspective: none; }
+html[data-deck=fan] .card { height: var(--cover); }
 
 /* A column or one cover stands at one side, the lyrics on the other, the player at the bottom. */
 html[data-deck=column], html[data-deck=single] { --room-h: calc(100vh - var(--safe-b) - 118px);
@@ -122,8 +122,8 @@ html[data-deck=column][data-side=left] #lyrics, html[data-deck=single][data-side
 html[data-deck=column] #lyrics .next, html[data-deck=single] #lyrics .next { white-space: normal; }
 
 /* In a row the lyrics keep their height and move to the side of the player. */
-html[data-side=left]:is([data-deck=row], [data-deck=flat]) #lyrics { left: calc(var(--axis) - 390px); transform: none; text-align: left; }
-html[data-side=right]:is([data-deck=row], [data-deck=flat]) #lyrics { left: auto; right: calc(100% - var(--axis) - 390px); transform: none; text-align: right; }
+html[data-side=left]:not([data-deck=column], [data-deck=single]) #lyrics { left: calc(var(--axis) - 390px); transform: none; text-align: left; }
+html[data-side=right]:not([data-deck=column], [data-deck=single]) #lyrics { left: auto; right: calc(100% - var(--axis) - 390px); transform: none; text-align: right; }
 html[data-deck=column] #lyrics, html[data-deck=single] #lyrics { --lfont: calc(29px * var(--size) * var(--fit)); }
 /* The clock at the top joins the lyrics' side, away from the covers. */
 html:is([data-deck=column], [data-deck=single])[data-side=right] #clock[data-place=tc] { left: var(--lyr-x); transform: none; justify-items: start; }

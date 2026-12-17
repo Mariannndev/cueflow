@@ -5,17 +5,24 @@
 
 Object.assign(Words.uk, {
   stageLayout: 'Розташування', deckShape: 'Карусель', lyricSide: 'Текст пісні',
-  decks: { row: 'У ряд', column: 'Стовпчиком збоку', flat: 'Лежить плоско', single: 'Одна обкладинка' },
+  decks: { row: 'У ряд', column: 'Стовпчиком збоку', single: 'Одна обкладинка', fan: 'Віяло і дуга' },
+  deckSettings: { spread: 'Відстань між обкладинками', distance: 'Відстань', angle: 'Кут', bend: 'Вигин у дугу', lean: 'Нахил назад',
+    swing: 'Розворот', active: 'Збільшення середньої', side: 'Розмір сусідніх', blur: 'Розмиття сусідніх', dark: 'Затемнення сусідніх' },
+  deckGroups: { row: { side: 'У фокусі' }, column: { side: 'У фокусі' }, single: { side: 'У фокусі' }, fan: { side: 'У фокусі' } },
   sides: { center: 'По центру', left: 'Зліва', right: 'Справа', off: 'Вимкнено' },
 });
 Object.assign(Words.en, {
   stageLayout: 'Layout', deckShape: 'Carousel', lyricSide: 'Lyrics',
-  decks: { row: 'In a row', column: 'A column at the side', flat: 'Lying flat', single: 'One cover' },
+  decks: { row: 'In a row', column: 'A column at the side', single: 'One cover', fan: 'Fan and arc' },
+  deckSettings: { spread: 'Space between covers', distance: 'Distance', angle: 'Angle', bend: 'Bend into an arc', lean: 'Lean back',
+    swing: 'Swing', active: 'Middle cover size', side: 'Neighbour size', blur: 'Neighbour blur', dark: 'Neighbour darkening' },
+  deckGroups: { row: { side: 'In focus' }, column: { side: 'In focus' }, single: { side: 'In focus' }, fan: { side: 'In focus' } },
   sides: { center: 'In the middle', left: 'On the left', right: 'On the right', off: 'Off' },
 });
 
 const Layout = (() => {
   const Y = { deck: 'row', side: 'center', ...stored('layout', null) };
+  if (Y.deck === 'arc') Y.deck = 'fan'; // the arc is the fan bent further now
   if (!Object.hasOwn(Words.uk.decks, Y.deck)) Y.deck = 'row';
   if (!Object.hasOwn(Words.uk.sides, Y.side) || Y.side === 'off') Y.side = 'center';
   const narrow = matchMedia('(max-width: 1000px)');
@@ -54,7 +61,16 @@ const Layout = (() => {
       };
       return s;
     };
-    box.append(LookCards.heading('layout', W.stageLayout), f(W.deckShape, sel('deck', W.decks)), f(W.lyricSide, sel('side', W.sides)));
+    const shape = sel('deck', W.decks), settings = el('div');
+    function controls() {
+      const key = shape.value, defs = Decks.defs[key];
+      settings.replaceChildren();
+      if (defs) settings.append(LookCards.sliders(W.decks[key], defs, W.deckSettings, Decks.values[key],
+        change => Decks.set(key, change), W.deckGroups[key]));
+    }
+    shape.addEventListener('change', controls);
+    controls();
+    box.append(LookCards.heading('layout', W.stageLayout), f(W.deckShape, shape), settings, f(W.lyricSide, sel('side', W.sides)));
   });
   apply();
   return { get deck() { return deck; } };

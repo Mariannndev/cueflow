@@ -294,6 +294,12 @@ internal sealed class StageWindow : Window
 
     // Prepare the embedded assets off the UI thread. Compare the actual contents so a
     // deleted or damaged script is repaired, even when the version number hasn't changed.
+    /// <summary>The host name the page files are served under (also by the island's and the mini player's pages).</summary>
+    internal const string PageHost = VirtualHost;
+
+    /// <summary>Writes the page files if they are missing or out of date (the island's page needs them too).</summary>
+    internal static void EnsurePage() => WritePage(Themes.Brand);
+
     private static long WritePage(Theme brand)
     {
         lock (PageGate)
@@ -305,6 +311,17 @@ internal sealed class StageWindow : Window
             foreach (var name in asm.GetManifestResourceNames().Where(n => n.StartsWith(prefix, StringComparison.Ordinal)))
             {
                 using var stream = asm.GetManifestResourceStream(name)!;
+                var path = Path.Combine(Folder, name[prefix.Length..]); // looks/… keeps its folder
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                if (name.EndsWith(".webp", StringComparison.Ordinal)) // pictures go as they are
+                {
+                    using var copy = new MemoryStream();
+                    stream.CopyTo(copy);
+                    var bytes = copy.ToArray();
+                    if (File.Exists(path) && new FileInfo(path).Length == bytes.Length && File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes)) continue;
+                    File.WriteAllBytes(path, bytes);
+                    continue;
+                }
                 using var reader = new StreamReader(stream);
                 var text = reader.ReadToEnd();
                 if (name.EndsWith(".html", StringComparison.Ordinal))
@@ -313,7 +330,6 @@ internal sealed class StageWindow : Window
                     text = text.Replace("/*cueflow-brand*/", colors)
                         .Replace(".css\"", $".css?{stamp}\"").Replace(".js\"", $".js?{stamp}\"");
                 }
-                var path = Path.Combine(Folder, name[prefix.Length..]);
                 if (File.Exists(path) && new FileInfo(path).Length <= 1024 * 1024 && File.ReadAllText(path) == text) continue;
                 File.WriteAllText(path, text);
             }

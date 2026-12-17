@@ -154,7 +154,7 @@ html[data-player=bar] #player #seek::-webkit-slider-thumb { width: 12px; height:
 html[data-player=bar] #platforms { bottom: calc(var(--safe-b) + 74px); }
 
 /* Keep lyrics, corner clocks and toasts clear of the fixed bottom bar. */
-html[data-player=bar]:is([data-deck=row], [data-deck=flat]) #lyrics:not([data-place=above]):not([data-place=bottom]) {
+html[data-player=bar]:not([data-deck=column], [data-deck=single]) #lyrics:not([data-place=above]):not([data-place=bottom]) {
   top: calc(var(--mid) + 196px);
 }
 html[data-player=bar] #lyrics[data-place=bottom] { top: auto; bottom: calc(var(--safe-b) + 118px); }
@@ -221,7 +221,7 @@ html[data-player=card] #platforms { bottom: 108px; }
 
 /* Give lyrics, column layouts and narrow overlays room for the taller card. */
 @media (min-width: 1001px) {
-  html[data-player=card]:is([data-deck=row], [data-deck=flat]) #lyrics:not([data-place=above]):not([data-place=bottom]) {
+  html[data-player=card]:not([data-deck=column], [data-deck=single]) #lyrics:not([data-place=above]):not([data-place=bottom]) {
     top: calc(var(--mid) + 324px);
   }
 }

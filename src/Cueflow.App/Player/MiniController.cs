@@ -54,12 +54,10 @@ internal sealed class MiniController : IDisposable
         _bar.VolumeChanged += playback.SetVolume;
         _bar.LikeChanged += playback.SetLiked;
         _bar.StageRequested += () => StageRequested?.Invoke(null);
-        _bar.SourceRequested += () => PlatformsMenu().IsOpen = true;
         _bar.MenuRequested += () => MainMenu().IsOpen = true;
         _bar.HideRequested += () => HideRequested?.Invoke();
         _bar.ExitRequested += () => ExitRequested?.Invoke();
         _bar.Moved += SavePlace;
-        _bar.PinChanged += on => { _config.Current.Mini.OnTop = on; _config.Save(); _config.RaiseChanged(); };
         _media.Changed += OnMediaChanged;
         _tick.Tick += (_, _) => Core.Safe.Run("Mini tick", () => Tick());
         System.Windows.Forms.Integration.ElementHost.EnableModelessKeyboardInterop(_bar);
@@ -149,7 +147,6 @@ internal sealed class MiniController : IDisposable
         _bar.SetState(playing, _media.Position, _media.Duration);
         _bar.SetVolume(_playback.Volume);
         _bar.SetLiked(_playback.Liked);
-        _bar.SetSource(_playback.CurrentName, Brand(_playback.Current), _playback.Current);
     }
 
     private (string?, string?) _shownNeighbours;
@@ -181,11 +178,9 @@ internal sealed class MiniController : IDisposable
 
     // ---------- menus ----------
 
-    public ContextMenu PlatformsMenu()
+    // The music platforms, right in the main menu: the mini player has no platform button any more.
+    private void AddPlatformItems(ContextMenu menu)
     {
-        var menu = StageStyle.Menu(_bar);
-        menu.PlacementTarget = _bar.SourceAnchor;
-        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Top;
         var all = _playback.Platforms();
         foreach (var p in all.Where(p => p.SignedIn || p.Id == _playback.Current))
         {
@@ -196,7 +191,6 @@ internal sealed class MiniController : IDisposable
         }
         if (all.Any(p => !p.SignedIn && p.Id != _playback.Current))
             menu.Items.Add(StageStyle.MenuItem(Loc.T("platforms.signInOther"), () => AccountsRequested?.Invoke()));
-        return menu;
     }
 
     public ContextMenu MainMenu()
@@ -212,6 +206,8 @@ internal sealed class MiniController : IDisposable
 
         Add("player.stage", () => StageRequested?.Invoke(null));
         Add("stage.window", () => WindowRequested?.Invoke());
+        menu.Items.Add(new Separator());
+        AddPlatformItems(menu);
         menu.Items.Add(new Separator());
         Toggle("mini.onTop", _config.Current.Mini.OnTop, v => { _config.Current.Mini.OnTop = v; _bar.SetTopmostMode(v); });
         if (_lyrics.Query is not null)

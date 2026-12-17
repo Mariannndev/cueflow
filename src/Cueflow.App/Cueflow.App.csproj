@@ -56,6 +56,7 @@
     <EmbeddedResource Include="Assets\cueflow.ico" LogicalName="Cueflow.Assets.cueflow.ico" />
     <EmbeddedResource Include="Glass\LiquidGlass.hlsl" LogicalName="Cueflow.Glass.LiquidGlass.hlsl" />
     <EmbeddedResource Include="Stage\web\*.*" LogicalName="Cueflow.Stage.web.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Stage\web\looks\*.*" LogicalName="Cueflow.Stage.web.looks/%(Filename)%(Extension)" />
     <EmbeddedResource Include="Localization\*.json" LogicalName="Cueflow.Localization.%(Filename).json" />
   </ItemGroup>
 

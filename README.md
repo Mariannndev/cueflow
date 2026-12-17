@@ -51,8 +51,9 @@ You sign in on each service's real website, inside Cueflow. The platform menu li
 ### 🪟 Mini player
 <img align="right" src="docs/images/mini-player.png" width="360" alt="The mini player">
 
-- A small card that stays on the desktop: the previous, current and next covers, the title, and which platform is playing.
-- Like, volume, open the stage, pin on top of other windows, minimize.
+- A small card that stays on the desktop: the previous, current and next covers, the title and the artist.
+- Like, open the stage, minimize, and a volume slider right on the card (click the speaker to mute).
+- Right-click it to switch platforms or keep it on top of other windows.
 - The track also shows in the Windows media controls, on the lock screen and on the taskbar thumbnail buttons.
 
 <br clear="right">
@@ -63,9 +64,9 @@ You sign in on each service's real website, inside Cueflow. The platform menu li
 - **Live video wallpaper** on the desktop while a song with a saved video plays.
 
 - **Lyrics**: eighteen animated styles, 36 fonts, sizes up to 300 %, backing vocals in brackets shown aside, on the left, in the middle or on the right.
-- **Backgrounds**: the music video, the cover alone, or a live scene (rain, snow, neon, stars, aurora, bokeh) that moves with the sound; dots above the player pick another video of the song or of the artist.
-- **Visualizer** in time with the music: bars, a ring around the cover, a wave or a glow.
-- **Stage layouts**: covers in a row, in a column at the side, lying flat or a single one; the middle cover can turn into a spinning vinyl record.
+- **Backgrounds**: the music video or the cover alone; dots above the player pick another video of the song or of the artist.
+- **Visualizer** in time with the music: bars, a ring around the cover, a wave, a glow, light ribbons or colour echoes; each with its own settings.
+- **Stage layouts**: covers in a row, in a column at the side, a single one, or a fan that bends into an arc, with sliders for the spacing and the bend; every layout can shrink, blur and darken the covers beside the one in focus.
 - **Stickers**: cut the subject out of a photo (on your PC) or add a photo as it is, then drag it, resize and turn it with handles, and give it an outline, a shadow, transparency, round corners or a mirror image.
 - **Player looks**: glass, a slim capsule, a bar along the bottom, a large card, minimal or neon.
 - **Artist mode**: the whole stage about one artist: their popular songs, their photo as the background and its colours, and their other videos when a song has none.
