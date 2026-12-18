@@ -197,6 +197,8 @@ internal sealed class AppHost : ApplicationContext
 
         // Stage: interactive wallpaper (music video or cover, carousel, queue, player).
         _stage = new Stage.StageController(_config, _media, _catalogs, _playback, _lyrics, _wallpaper, _webPlayers, _queues);
+        // Closing the stage window quits Cueflow, like the mini player's X.
+        _stage.ClosedByUser += () => _mini.Window.Dispatcher.BeginInvoke(ExitThread);
         _plays = new PlayLog(_media, _queues);
         _stage.Plays = _plays;
         _stage.Canvas = () => webPlayers.Canvas;

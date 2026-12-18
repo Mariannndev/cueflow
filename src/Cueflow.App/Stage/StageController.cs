@@ -199,6 +199,9 @@ internal sealed partial class StageController : IDisposable
     /// <summary>The page can't run here (no WebView2).</summary>
     public event Action? Unavailable;
 
+    /// <summary>The stage window was closed with its own X (not turned off from the app).</summary>
+    public event Action? ClosedByUser;
+
     public void Toggle() => Set(!IsOn);
 
     private string? _act;
@@ -324,6 +327,7 @@ internal sealed partial class StageController : IDisposable
             if (!ReferenceEquals(_window, window)) return;
             _window = null;
             Set(false); // closed with its own X
+            ClosedByUser?.Invoke(); // the whole app quits then, no mini player
         };
         _window.Ready += OnPageReady;
         _window.Command += OnCommand;
