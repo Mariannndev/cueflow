@@ -24,9 +24,9 @@ function Write-Hash($file) {
     "{0}  {1:N1} MB  sha256 {2}" -f (Split-Path $file -Leaf), ((Get-Item $file).Length / 1MB), $hash
 }
 
-# Nothing of the building computer may be inside: its user folder, or the project's folder names.
+# Nothing of the building computer may be inside: its user folder, or the folders above the project (the project's own is just "Cueflow").
 function Test-Clean($dir) {
-    $needles = @($env:USERPROFILE, "Users\$env:USERNAME", "Users/$env:USERNAME", (Split-Path $root -Leaf), 'Documents\Skills') | Where-Object { $_ } | Select-Object -Unique
+    $needles = @($env:USERPROFILE, "Users\$env:USERNAME", "Users/$env:USERNAME", (Split-Path $root -Parent), 'Documents\Skills') | Where-Object { $_ } | Select-Object -Unique
     $bad = @()
     foreach ($f in Get-ChildItem $dir -Recurse -File -Include *.dll, *.exe, *.json) {
         $bytes = [IO.File]::ReadAllBytes($f.FullName)
