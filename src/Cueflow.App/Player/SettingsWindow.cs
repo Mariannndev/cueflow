@@ -464,7 +464,7 @@ internal sealed partial class SettingsWindow : Window
         repo.LostFocus += (_, _) =>
         {
             var v = repo.Text.Trim();
-            u.Repository = v.Length == 0 ? null : v.Replace("https://github.com/", "").Trim('/');
+            u.Repository = v.Length == 0 ? UpdateSettings.OwnRepository : v.Replace("https://github.com/", "").Trim('/');
             repo.Text = u.Repository ?? "";
             SaveConfig();
         };

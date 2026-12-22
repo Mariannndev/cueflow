@@ -83,6 +83,7 @@ internal sealed class AppConfig
         Stickers ??= new StickerSettings();
         HotkeyMap ??= new Dictionary<string, string>();
         Update ??= new UpdateSettings();
+        if (string.IsNullOrWhiteSpace(Update.Repository)) Update.Repository = UpdateSettings.OwnRepository; // saved empty before 0.6.12
         Glass ??= new Cueflow.Liquid.GlassSettings();
         Glass.Normalize();
         Effects.Normalize();
@@ -500,8 +501,11 @@ internal sealed class StickerItem
 
 internal sealed class UpdateSettings
 {
-    /// <summary>GitHub repository with the releases, "owner/name". Empty = no update checks.</summary>
-    public string? Repository { get; set; }
+    /// <summary>Where Cueflow's own releases are published.</summary>
+    public const string OwnRepository = "Mariannndev/cueflow";
+
+    /// <summary>GitHub repository with the releases, "owner/name". Empty = Cueflow's own; <see cref="AutoCheck"/> turns the checks off.</summary>
+    public string? Repository { get; set; } = OwnRepository;
 
     public bool AutoCheck { get; set; } = true;
     public bool IncludePrerelease { get; set; }

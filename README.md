@@ -180,7 +180,7 @@ Cueflow has no server and sends no usage statistics. These are the outside servi
 | [Genius](https://genius.com) | The other sources have no lyrics, or you search for them yourself | Artist and title |
 | YouTube | A music video is looked for and shown (can be turned off in the settings), or you paste a YouTube link | Artist and title, and the video that is shown |
 | Spotify Web API | Only if you connect your own Spotify developer app in the settings | What that connection needs: your searches and playback |
-| GitHub | You make the first sticker cut out of a photo (the model is downloaded; the photo stays on your PC). Update checks, once a day, only if a repository is set in the settings. The install command above | An ordinary download request |
+| GitHub | You make the first sticker cut out of a photo (the model is downloaded; the photo stays on your PC). Update checks, once a day (can be turned off in the settings), and an update you choose to install. The install command above | An ordinary download request |
 | Your friends' PCs | You open or join a *Listen together* room | What plays and where in the song |
 
 The pages are shown by Microsoft's WebView2 Runtime, the engine of Edge; its own connections are up to Microsoft. As with any website, each service also sees your IP address.
@@ -242,7 +242,7 @@ irm https://raw.githubusercontent.com/Mariannndev/cueflow/main/install.ps1 | iex
 | [Genius](https://genius.com) | В інших джерелах тексту немає або ти шукаєш його сам | Артиста й назву |
 | YouTube | Шукається й показується кліп (можна вимкнути в налаштуваннях) або ти вставляєш посилання на YouTube | Артиста й назву, а також відео, яке показується |
 | Spotify Web API | Лише якщо ти підключив у налаштуваннях власний застосунок Spotify для розробників | Потрібне для цього: пошук і керування відтворенням |
-| GitHub | Ти вперше вирізаєш стікер із фото (завантажується модель, саме фото лишається на ПК). Перевірка оновлень раз на день, лише якщо в налаштуваннях вказано репозиторій. Команда встановлення | Звичайний запит на завантаження |
+| GitHub | Ти вперше вирізаєш стікер із фото (завантажується модель, саме фото лишається на ПК). Перевірка оновлень раз на день (можна вимкнути в налаштуваннях) і оновлення, яке ти вирішив встановити. Команда встановлення | Звичайний запит на завантаження |
 | Комп'ютери друзів | Ти відкриваєш кімнату «Слухати разом» або заходиш у неї | Що грає і на якому місці |
 
 Сторінки показує Microsoft WebView2 Runtime, рушій Edge; його власні з'єднання визначає Microsoft. Як і будь-який сайт, кожен сервіс бачить також твою IP-адресу.
