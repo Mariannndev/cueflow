@@ -174,8 +174,12 @@ function mixBar(T) {
   shuffle.onclick = () => post({ cmd: 'mix', action: 'shuffle' });
 }
 function queueEmpty() {
-  if (S.tab !== 'mix') return el('li', 'empty', S.tab === 'mine' ? W.emptyMine : W.empty);
-  const row = el('li', 'empty', mixStatus.loading ? W.loading : W.mixEmpty);
+  if (S.tab !== 'mix') {
+    const row = el('li', 'empty', S.tab === 'mine' ? W.emptyMine : W.empty);
+    row.prepend(EmptyDeck());
+    return row;
+  }
+  const row = mixStatus.loading ? loadingRow() : el('li', 'empty', W.mixEmpty);
   if (mixStatus.connected === 0) row.append(pill(W.mixConnect, 'i-plus', () => $('#platbtn').click()));
   return row;
 }
@@ -224,7 +228,7 @@ function fade() {
 function renderQueue() {
   const T = shownTab(), a = document.activeElement, held = a?.closest?.('#rows .row')?.dataset.key, onGrip = a?.classList?.contains('grip');
   mixBar(T);
-  rows.set(T.items, queueRow, [], T.items.length ? [] : [queueEmpty()]);
+  Motion.rows(() => rows.set(T.items, queueRow, [], T.items.length ? [] : [queueEmpty()]));
   for (const b of $$('#qtabs button')) {
     b.setAttribute('aria-selected', b.dataset.tab === S.tab);
     b.classList.toggle('live', b.dataset.tab === S.queueId && !!S.track);
@@ -398,6 +402,7 @@ const Drag = (() => {
     if (to.q) {
       if (ref.from === 'queue' && ref.fromQ === to.q) {
         const from = S.tabs[to.q].items.findIndex((x) => x.key === ref.key); // the list may have changed under the drag
+        Motion.dropped(ref.key);
         if (from >= firstFree(to.q)) move(to.q, from, to.at > from ? to.at - 1 : to.at);
         else if (from >= 0) insert(to.q, g.item, { ...ref, index: from }, to.at); // a played one once more
       } else insert(to.q, g.item, ref, to.at);
@@ -452,7 +457,7 @@ const Library = (() => {
       if (title && some.length) out.push(el('li', 'head', title));
       out.push(...some.map((x) => line(x, () => (x.kind === 'artist' && source !== 'local' ? Artist.show(x.title, source, x.url) : open(x)))));
     }
-    if (!d || d.loading) out.push(note(W.loading));
+    if (!d || d.loading) out.push(loadingRow());
     return out;
   }
   function trackLine(t, i) {
@@ -474,7 +479,7 @@ const Library = (() => {
       if (list.kind === 'own') li.append(iconButton('i-edit', W.edit, () => Own.edit(x)));
       head.push(li);
     }
-    if (!d || d.loading) foot.push(note(items.length ? `${W.loading} ${items.length}` : W.loading)); else if (!items.length) foot.push(note(list.kind === 'own' ? W.ownEmpty : W.libempty));
+    if (!d || d.loading) foot.push(items.length ? note(`${W.loading} ${items.length}`) : loadingRow()); else if (!items.length) foot.push(note(list.kind === 'own' ? W.ownEmpty : W.libempty));
     view.set(items, trackLine, head, foot);
   }
   function play(url, t) {
@@ -576,7 +581,7 @@ const Own = (() => {
     add.onclick = () => edit(null);
     $('#tiles').replaceChildren(...all.map((p) => {
       const b = el('button', 'tile'), s = el('span', 'sq');
-      s.append(picture({ title: p.title, artist: '', art: p.art }));
+      s.append(Pattern.on(picture({ title: p.title, artist: '', art: p.art }), p));
       b.dataset.id = p.id;
       b.append(s, el('span', 'n', p.title));
       label(b, `${p.title} · ${p.count}`);
@@ -828,7 +833,7 @@ const History = (() => {
     period.hidden = view !== 'stats';
     list.hidden = view !== 'list';
     stats.hidden = view !== 'stats';
-    if (!data) { list.replaceChildren(el('li', 'empty', W.loading)); return; }
+    if (!data) { list.replaceChildren(loadingRow()); return; }
     if (view === 'list') {
       list.replaceChildren(...(data.items.length ? data.items.map((it) => trackRow(it, () => { if (host) post({ cmd: 'histPlay', index: it.index }); },
         { from: 'history', index: it.index, key: it.key }, [el('span', 'when', when(it.when)), plus(it, (where) => addTrack(it, { cmd: 'histAdd', index: it.index }, where))]))

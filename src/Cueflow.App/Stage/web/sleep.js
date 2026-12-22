@@ -19,7 +19,9 @@ const Sleep = (() => {
       b.onclick = () => { chosen = min; post({ cmd: 'sleep', minutes: min }); };
       chips.append(b);
     }
-    box.replaceChildren(el('h3', '', W.sleep), chips, el('p', 'note'));
+    const night = el('img', 'night'); // a pixel-art still
+    night.src = 'sleep-night.webp'; night.alt = ''; night.width = 272; night.height = 112;
+    box.replaceChildren(el('h3', '', W.sleep), night, chips, el('p', 'note'));
     paint();
   }
 

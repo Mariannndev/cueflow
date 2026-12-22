@@ -330,6 +330,11 @@ function lyricsTick(p) {
   b.className = 'next';
   if (!now || style === 'fade' || style === 'slide' || style === 'focus' || style === 'glow' || style === 'stack' || style === 'unfold' || style === 'flip' || style === 'zoom') {
     a.replaceChildren(now || aside, ...backing(now ? aside : ''));
+  } else if (style === 'hand' && Hand.can(now)) {
+    const gap = (L[i + 1]?.[0] ?? L[i][0] + 5000) - L[i][0], gone = ms - L[i][0], len = Math.min(gap * .7, [...now].length * 75);
+    a.replaceChildren(...Hand.write(now, len, gone), ...backing(aside, len - gone));
+  } else if (style === 'hand') {
+    a.replaceChildren(now || aside, ...backing(now ? aside : ''));
   } else if (style === 'shine') {
     const gap = (L[i + 1]?.[0] ?? L[i][0] + 5000) - L[i][0], gone = ms - L[i][0];
     const s = el('span', 'w', now);
