@@ -356,7 +356,7 @@ internal sealed class WebPlayerProvider : IMediaProvider
         if (s is { Visible: true } || s?.PreparedUrl == url) return;
         // The playing service keeps its page: Spotify's site names the track of a page that opens as the one playing.
         if (s is not null && s == _active) return;
-        if (s is not null && s.Title.Length > 0 && !PlaysOnOpen(service))
+        if (s is not null && !PlaysOnOpen(service) && (s.Title.Length > 0 || Stands(s, url)))
         {
             // Spotify's site starts the track of a page that opens in place, over the service that plays now.
             Hush(s);
@@ -382,12 +382,18 @@ internal sealed class WebPlayerProvider : IMediaProvider
         && Uri.TryCreate(s.Web.Source, UriKind.Absolute, out var now) && now.Host == new Uri(url).Host;
 
     /// <summary>
-    /// Opens a service's player before its first track is asked for, if there is memory to spare. Spotify's site starts the
-    /// track of a page that is loaded, and an account sounds in one place only: its player stands at the start page, or
-    /// opening a list here would stop the music on the owner's phone.
+    /// Opening a track's page takes the account's sound from wherever it is: Spotify's site starts the track by itself, and
+    /// an account sounds in one place only. Until the track's turn its player stands at the start page, or the music on
+    /// the owner's phone would stop.
     /// </summary>
-    public Task OpenEarlyAsync(StreamingService service, string url) =>
-        _host.RoomToOpen && _host.Get(service) is null ? PrepareAsync(service, service.Id == "spotifyweb" ? service.Home : url) : Task.CompletedTask;
+    public static bool TakesSound(StreamingService service) => service.Id == "spotifyweb";
+
+    /// <summary>Loads a service's player before its first track is asked for, without taking the sound from another device.</summary>
+    public Task LoadPlayerAsync(StreamingService service, string url) =>
+        _host.Get(service) is null ? PrepareAsync(service, TakesSound(service) ? service.Home : url) : Task.CompletedTask;
+
+    /// <summary>The same, if there is memory to spare.</summary>
+    public Task OpenEarlyAsync(StreamingService service, string url) => _host.RoomToOpen ? LoadPlayerAsync(service, url) : Task.CompletedTask;
 
     /// <summary>
     /// Plays one track in the service's own player: opens its page unless that is done already, presses play until the
@@ -398,9 +404,13 @@ internal sealed class WebPlayerProvider : IMediaProvider
     {
         int gen = ++_playGen;
         NoConnection = TrackGone = false;
-        try { return await StartTrackAsync(gen, service, url, title, at, length, startedElsewhere); }
+        bool hurried = _opening && DateTimeOffset.Now - _startedLast < SkipPause;
+        _startedLast = DateTimeOffset.Now;
+        _opening = true;
+        try { return await StartTrackAsync(gen, service, url, title, at, length, startedElsewhere, hurried); }
         finally
         {
+            if (gen == _playGen) _opening = false;
             if (gen == _playGen && _wanted is not null)
             {
                 _wanted = null;
@@ -409,10 +419,23 @@ internal sealed class WebPlayerProvider : IMediaProvider
         }
     }
 
-    private async Task<bool> StartTrackAsync(int gen, StreamingService service, string url, string title, TimeSpan at, TimeSpan length, Func<bool>? startedElsewhere)
+    // Next pressed again before the last track sounded: more presses may follow, and a page opened for a track that is
+    // passed over starts that track late, over the one that is meant. So the page waits until the presses stop.
+    private static readonly TimeSpan SkipPause = TimeSpan.FromSeconds(.6), SkipSettle = TimeSpan.FromSeconds(.35);
+    private DateTimeOffset _startedLast;
+    private bool _opening;
+
+    private async Task<bool> StartTrackAsync(int gen, StreamingService service, string url, string title, TimeSpan at, TimeSpan length, Func<bool>? startedElsewhere, bool hurried)
     {
         var s = _host.Get(service);
         Alone(s);
+        if (hurried && s?.PreparedUrl != url)
+        {
+            if (s is not null) _wanted = (s, title, length);
+            await Task.Delay(SkipSettle);
+            if (gen != _playGen) { Log.Info($"Web player {service.Name}: '{title}' was passed over, not opened"); return false; }
+            s = _host.Get(service);
+        }
         bool prepared = s?.PreparedUrl == url;
         bool routed = !prepared && s is not null && (s.Title.Length > 0 || Stands(s, url));
         bool wasPlaying = s?.Playing == true;
@@ -571,6 +594,12 @@ internal sealed class WebPlayerProvider : IMediaProvider
         s.Send("pause");
         for (int i = 0; i < 10 && s.Playing && gen == _playGen; i++) await Task.Delay(100);
         if (gen == _playGen) s.Playing = false;
+    }
+
+    /// <summary>What the page plays now is not wanted: unheard until it stops or plays another track.</summary>
+    public void SilenceCurrent()
+    {
+        if (_active is { } s) Silence(s, true);
     }
 
     private void Silence(WebPlayerSession s, bool on)

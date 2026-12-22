@@ -11,13 +11,13 @@ namespace Cueflow.Streaming;
 
 /// <summary>
 /// Diagnostics: <c>Cueflow.exe --webplayer-test handover[:part] [outDir]</c>; the parts (turns, gone, left, queue, quick,
-/// page, cold, names, offline, ads, early, idle, skips, back, warm, search, helper) may run at the same time, each with its own outDir. Two services take turns, as in a queue
+/// page, cold, names, offline, ads, early, idle, skips, back, warm, search, helper, flurry, phone) may run at the same time, each with its own outDir. Two services take turns, as in a queue
 /// that mixes them, and only one may be heard at any moment. The real players and their page script run, but the sites are
 /// stand-ins (silent, offline, no account) that do what Spotify's does: a track page opened in place starts to play by
 /// itself, and instead of a track that is gone ("gone-…") something else plays. "alias-…" is a track the site calls by
 /// another name, "remix-…" one it plays another version of, "slow-…" one whose page takes as long to change as the real
 /// one does, with the track before sounding on meanwhile, "tardy-…" one whose page keeps the button of the track before
-/// for a while, and "stuck-…" one that only shows once the page is loaded anew. An advert comes before "ad-…" (the site
+/// for a while, "stuck-…" one that only shows once the page is loaded anew, and "auto-…" one that starts when its page is loaded. An advert comes before "ad-…" (the site
 /// marks it) and "spot-…" (it does not).
 /// </summary>
 internal static class WebHandoverTest
@@ -43,6 +43,8 @@ return URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }));
 };
 const ours = silence(60), other = silence(40), short = silence(10), audio = window.audio = new Audio();
 let adverts = null; // the track whose advert has been
+window.moves = []; window.sounded = [];
+audio.addEventListener('playing', () => sounded.push(shown));
 const show = () => { shown = here(); document.querySelectorAll('h1, .soundTitle__title').forEach(e => e.textContent = shown); };
 const play = () => {
   if (!play.once) {
@@ -70,12 +72,14 @@ const play = () => {
 document.querySelectorAll('button').forEach(b => b.onclick = play);
 document.querySelector('.playControl').onclick = () => { window.pressed = true; if (audio.paused) play(); else audio.pause(); };
 addEventListener('popstate', () => {
+  moves.push(here());
   if (here().startsWith('stuck')) return;
   const tardy = here().startsWith('tardy'), wait = tardy ? 2000 : here().startsWith('slow') ? 1500 : 0;
   setTimeout(show, wait);
   if (!tardy) setTimeout(() => { audio.currentTime = 0; play(); }, 800 + wait);
 });
 show();
+if (/spotify/.test(location.hostname) && /^\/track\/auto-/.test(location.pathname)) setTimeout(play, 1200);
 </script>
 """;
 
@@ -294,6 +298,83 @@ show();
                 Check("skips: a click on one of them does try it again", queue.CurrentIndex == 2 && hub.Track?.Title == "gone-b", $"#{queue.CurrentIndex} '{hub.Track?.Title}'");
                 queue.Clear();
                 await again;
+            }
+
+            if (Part("flurry"))
+            {
+                // Next, Next, Next: the tracks passed over are not opened, or the site starts one of them late, over the one that is meant.
+                var queue = Queue((Sp, "one"), (Sp, "slow-two"), (Sp, "slow-three"), (Sp, "slow-four"), (Sp, "slow-five"));
+                await queue.PlayAsync(0);
+                await Page(spotify).Web.ExecuteScriptAsync("moves.length = 0");
+                Task last = Task.CompletedTask;
+                for (int i = 0; i < 4; i++) { last = queue.NextAsync(); await Task.Delay(210); }
+                await last;
+                await Task.Delay(2500);
+                var moves = await Page(spotify).Web.ExecuteScriptAsync("moves.join(' ')");
+                Check("flurry: Next four times, the tracks between are not opened", moves == "\"slow-two slow-five\"" && web.Track?.Title == "slow-five" && queue.CurrentIndex == 4, $"opened: {moves}, plays '{web.Track?.Title}'");
+
+                // One of them starts late all the same: it is not heard, and the track goes on from where it was.
+                queue = Queue((Sp, "late-a"), (Sp, "late-b"), (Sp, "late-c"));
+                await queue.PlayAsync(0);
+                await queue.NextAsync();
+                await Task.Delay(6000);
+                await Page(spotify).Web.ExecuteScriptAsync("history.pushState({}, '', '/track/late-a'); dispatchEvent(new PopStateEvent('popstate'))");
+                var clock = Stopwatch.StartNew();
+                double heard = 0, before = 0, back = 0;
+                bool late = false;
+                while (before < 5)
+                {
+                    await Task.Delay(30);
+                    bool sounds = await Page(spotify).Web.ExecuteScriptAsync("!audio.paused && navigator.mediaSession.metadata?.title === 'late-a'") == "true" && !Page(spotify).Web.IsMuted;
+                    late |= web.Track?.Title == "late-a";
+                    // Where the page itself says it is (the stand-in, unlike the site, goes to the start once more later on).
+                    if (late && await Page(spotify).Web.ExecuteScriptAsync("!audio.paused && navigator.mediaSession.metadata?.title === 'late-b' ? audio.currentTime : 0") is { } t
+                        && double.TryParse(t, System.Globalization.CultureInfo.InvariantCulture, out var place)) back = Math.Max(back, place);
+                    double at = clock.Elapsed.TotalSeconds;
+                    if (sounds) heard += at - before;
+                    before = at;
+                }
+                Check("flurry: a skipped track that starts late is hardly heard", heard < .5, $"heard for {heard:0.00} s");
+                Check("flurry: and the track goes on from where it was", late && web.Track?.Title == "late-b" && back is > 5 and < 9 && (await Heard()).Count == 1, $"'{web.Track?.Title}' from {back:0.0} s");
+            }
+
+            if (Part("phone")) foreach (bool plenty in new[] { true, false })
+            {
+                // Spotify's site starts the track of a page that opens, and that takes the sound from the owner's phone:
+                // its next track is opened only when its turn is about to come.
+                host.Free = () => plenty ? 8 : 1;
+                string memory = plenty ? "" : " (memory is short)";
+                await web.PauseAsync();
+                host.Close(spotify);
+                var queue = Queue((Sc, "two"), (Sp, "auto-one"));
+                await queue.PlayAsync(0);
+                await Task.Delay(9000);
+                async Task<string> Sounded() => host.Get(spotify) is null ? "" : (await Page(spotify).Web.ExecuteScriptAsync("window.sounded?.join(' ') ?? ''")).Trim('"');
+                var early = await Sounded();
+                Check($"phone: while another service plays, Spotify starts nothing{memory}", early == "" && queue.CurrentIndex == 0, $"started: '{early}', at {(host.Get(spotify) is null ? "no page" : Page(spotify).Web.Source)}");
+                await hub.SeekAsync(TimeSpan.FromSeconds(30));
+                await Task.Delay(4000);
+                early = await Sounded();
+                Check($"phone: nor later, with its player there{memory}", early == "" && queue.CurrentIndex == 0, $"started: '{early}'");
+                await hub.SeekAsync(TimeSpan.FromSeconds(53));
+                await Task.Delay(4000);
+                Check($"phone: just before its turn the track is ready{memory}", host.Get(spotify)?.PreparedUrl == Url(spotify, "auto-one") && (await Heard()) is ["SoundCloud"], $"ready: {host.Get(spotify)?.PreparedUrl}");
+                await Task.Delay(4500);
+                Check($"phone: and then it plays{memory}", queue.CurrentIndex == 1 && web.Track?.Title == "auto-one" && (await Heard()) is ["Spotify"], $"#{queue.CurrentIndex} '{web.Track?.Title}'");
+                if (!plenty) continue;
+
+                // Cueflow is opened again: the track it was closed on is Spotify's.
+                queue = Queue((Sp, "auto-six"));
+                await queue.PlayAsync(0);
+                queue.Deactivate();
+                host.Close(spotify);
+                queue.PrepareCurrent();
+                await Task.Delay(4000);
+                early = await Sounded();
+                Check("phone: nor does the track Cueflow was closed on start by itself", host.Get(spotify) is not null && early == "" && new Uri(Page(spotify).Web.Source).AbsolutePath == "/", $"started: '{early}', at {host.Get(spotify)?.Web.Source}");
+                var clock = Stopwatch.StartNew();
+                await queue.PlayAsync(0);
+                Check("phone: Play starts it soon", web.Track?.Title == "auto-six" && clock.Elapsed.TotalSeconds < 3, $"'{web.Track?.Title}' after {clock.Elapsed.TotalSeconds:0.0} s");
             }
 
             if (Part("warm")) foreach (bool plenty in new[] { true, false })

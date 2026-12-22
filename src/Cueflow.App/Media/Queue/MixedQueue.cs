@@ -53,6 +53,7 @@ internal sealed partial class MixedQueue : IDisposable
     private DateTimeOffset _startedAt;
     private TimeSpan _lastKnownDuration;
     private TimeSpan _maxPosition;
+    private TimeSpan _ourPosition; // where the queue's own track was last seen
     private bool _reachedNearEnd;
     private DateTimeOffset _nearEndAt;
     private int _lastAdvanceFromIndex = -1;
@@ -160,7 +161,7 @@ internal sealed partial class MixedQueue : IDisposable
         if (SourcedTrack.ServiceOf(track.Source) is not { } service || WebLibrary.PageUrl(track) is not { } url) return;
         if (web.Host.Get(service) is not null) return; // its player is open already
         _prepared = track;
-        _ = SafeAsync(() => web.PrepareAsync(service, url));
+        _ = SafeAsync(() => web.LoadPlayerAsync(service, url));
     }
 
     /// <summary>Go on from where the queue stands.</summary>
@@ -852,12 +853,19 @@ internal sealed partial class MixedQueue : IDisposable
                     }
                     // Service moved on by itself (Spotify autoplay/next, SoundCloud next): take over.
                     // A title that flashes by for a moment is no reason to.
-                    if (_strangerKey != track.Key) { _strangerKey = track.Key; _strangerAt = now; return; }
+                    if (_strangerKey != track.Key)
+                    {
+                        _strangerKey = track.Key;
+                        _strangerAt = now;
+                        if (LateAnswer(track.Title, forget: false)) _media.Web?.SilenceCurrent();
+                        return;
+                    }
                     if (now - _strangerAt < TimeSpan.FromSeconds(0.8)) return;
                     if (LateAnswer(track.Title))
                     {
-                        Log.Info($"MixedQueue: '{track.Title}' was skipped and started late, starting #{_currentIndex} again");
-                        _ = AutoAdvanceAsync(_currentIndex);
+                        var back = _ourPosition > TimeSpan.FromSeconds(3) ? _ourPosition : TimeSpan.Zero;
+                        Log.Info($"MixedQueue: '{track.Title}' was skipped and started late, back to #{_currentIndex} at {back.TotalSeconds:0} s");
+                        _ = AutoAdvanceAsync(_currentIndex, back);
                         return;
                     }
                     TriggerAutoAdvance(_currentIndex, $"service moved on to '{track.Title}'");
@@ -868,6 +876,7 @@ internal sealed partial class MixedQueue : IDisposable
 
                 if (dur > TimeSpan.Zero) _lastKnownDuration = dur;
                 if (pos > _maxPosition) _maxPosition = pos;
+                _ourPosition = pos;
                 if (now - _positionSavedAt > TimeSpan.FromSeconds(4)) { SavedPosition = pos; SavePosition(); }
 
                 var knownDur = _lastKnownDuration > TimeSpan.Zero ? _lastKnownDuration : dur;
@@ -934,10 +943,11 @@ internal sealed partial class MixedQueue : IDisposable
     private readonly List<(string Title, DateTimeOffset At)> _asked = new();
 
     /// <summary>The service plays a track that was skipped a moment ago: a late answer, not its own next track.</summary>
-    internal bool LateAnswer(string title)
+    internal bool LateAnswer(string title, bool forget = true)
     {
         if (Current is not { } ours || WebPlayerProvider.SameTitle(title, ours.Original.Title)) return false;
-        return _asked.RemoveAll(x => DateTimeOffset.UtcNow - x.At < TimeSpan.FromSeconds(25) && WebPlayerProvider.SameTitle(x.Title, title)) > 0;
+        bool Asked((string Title, DateTimeOffset At) x) => DateTimeOffset.UtcNow - x.At < TimeSpan.FromSeconds(25) && WebPlayerProvider.SameTitle(x.Title, title);
+        return forget ? _asked.RemoveAll(Asked) > 0 : _asked.Exists(Asked);
     }
 
     private void TriggerAutoAdvance(int fromIndex, string reason)
@@ -998,6 +1008,10 @@ internal sealed partial class MixedQueue : IDisposable
     // ---------- the next track is made ready while this one plays ----------
 
     private SourcedTrack? _prepared;
+    private SourcedTrack? _playerLoadedFor;
+
+    // A Spotify track's page is opened this long before its turn: enough for the site, and the turn takes the sound anyway.
+    private static readonly TimeSpan TakeSoundBefore = TimeSpan.FromSeconds(8);
 
     // The track during which the services further down the list were looked at.
     private SourcedTrack? _lookedAhead;
@@ -1022,11 +1036,17 @@ internal sealed partial class MixedQueue : IDisposable
         double lead = Math.Clamp(8 + _loadSeconds * 3, 12, 65);
         if (web.Host.GameMode) lead = Math.Min(lead, 12);
         if (sinceStart < TimeSpan.FromSeconds(3) || (((!loaded && !web.Host.RoomToOpen) || web.Host.GameMode) && left > TimeSpan.FromSeconds(lead))) return;
+        if (WebPlayerProvider.TakesSound(service) && web.ActiveSession?.Service != service && (left <= TimeSpan.Zero || left > TakeSoundBefore))
+        {
+            // Its player may be loaded, but the track's page would stop what the account plays on another device.
+            if (!loaded && !ReferenceEquals(_playerLoadedFor, next)) { _playerLoadedFor = next; _ = SafeAsync(() => web.LoadPlayerAsync(service, url)); }
+            return;
+        }
         _prepared = next;
         _ = SafeAsync(() => web.PrepareAsync(service, url));
     }
 
-    private async Task AutoAdvanceAsync(int nextIndex)
+    private async Task AutoAdvanceAsync(int nextIndex, TimeSpan at = default)
     {
         _advancing = true;
         try
@@ -1038,7 +1058,7 @@ internal sealed partial class MixedQueue : IDisposable
             ResetWatchState();
             Save(cursorOnly: true);
             RaiseChanged();
-            await StartFromIndexAsync(nextIndex, gen);
+            await StartFromIndexAsync(nextIndex, gen, at);
         }
         finally
         {
@@ -1056,7 +1076,7 @@ internal sealed partial class MixedQueue : IDisposable
         _strangerKey = null;
         _prepared = null;
         _lastKnownDuration = TimeSpan.Zero;
-        _maxPosition = TimeSpan.Zero;
+        _maxPosition = _ourPosition = TimeSpan.Zero;
         _reachedNearEnd = false;
         _nearEndAt = default;
     }
