@@ -9,7 +9,7 @@
 ![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows&logoColor=white)
 ![.NET 8](https://img.shields.io/badge/.NET-8-512BD4?logo=dotnet&logoColor=white)
 ![WebView2](https://img.shields.io/badge/WebView2-Chromium-4285F4?logo=googlechrome&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.5.0-555)
+[![Version](https://img.shields.io/github/v/release/Mariannndev/cueflow?label=version&color=555)](../../releases/latest)
 
 [Українською](#українською) · [Features](#features) · [Getting started](#getting-started) · [Building](#building-from-source) · [Privacy](#privacy)
 
@@ -63,7 +63,7 @@ You sign in on each service's real website, inside Cueflow. The platform menu li
 - **Smooth transitions:** a fade out at the end of a track and a gentle fade in at the start of the next one.
 - **Live video wallpaper** on the desktop while a song with a saved video plays.
 
-- **Lyrics**: eighteen animated styles, 36 fonts, sizes up to 300 %, backing vocals in brackets shown aside, on the left, in the middle or on the right.
+- **Lyrics**: nineteen animated styles, 36 fonts, sizes up to 300 %, backing vocals in brackets shown aside, on the left, in the middle or on the right.
 - **Backgrounds**: the music video or the cover alone; dots above the player pick another video of the song or of the artist.
 - **Visualizer** in time with the music: bars, a ring around the cover, a wave, a glow, light ribbons or colour echoes; each with its own settings.
 - **Stage layouts**: covers in a row, in a column at the side, a single one, or a fan that bends into an arc, with sliders for the spacing and the bend; every layout can shrink, blur and darken the covers beside the one in focus.
@@ -87,9 +87,18 @@ Ukrainian, English, German, Spanish, French, Japanese, Korean, Portuguese (Brazi
 ## Getting started
 
 1. Install **Windows 10 (1809) or 11** and the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) (already there on most Windows 11 PCs).
-2. Download the latest build from [Releases](../../releases), unzip it and run `Cueflow.exe`.
+2. Open **PowerShell** (press <kbd>Win</kbd>, type `powershell`) and run:
+
+   ```powershell
+   irm https://raw.githubusercontent.com/Mariannndev/cueflow/main/install.ps1 | iex
+   ```
+
+   It downloads the latest release, checks its SHA-256 and adds Cueflow to the Start menu ([what the script does](install.ps1)). No administrator rights needed.
 3. Open **Settings → Accounts** and sign in to the platforms you use.
 4. Search for a song (<kbd>/</kbd>) or open your library, and press play.
+
+> You can also download the `.exe` from [Releases](../../releases/latest) and run it. The file has no paid code-signing certificate, so for a file downloaded in a browser Windows shows
+> "Windows protected your PC": choose **More info → Run anyway**. If Smart App Control is on, Windows 11 can block the app either way.
 
 > Only one copy of Cueflow runs at a time: launching it again brings its window back.
 
@@ -147,6 +156,14 @@ A detailed technical log of every module is in [docs/DEVELOPMENT.md](docs/DEVELO
 - **Острівець** вгорі екрана, **режим артиста**, вигляди плеєра, стікери з обведенням, тексти також з Genius.
 - **Слухати разом:** кімната за посиланням, кожен слухає зі свого акаунта.
 - Нічого не зберігається поза твоїм ПК, паролі Cueflow не бачить.
+
+Встановлення: відкрий **PowerShell** (натисни <kbd>Win</kbd>, введи `powershell`) і виконай команду. Вона завантажить останню версію, перевірить її та додасть Cueflow у меню «Пуск».
+
+```powershell
+irm https://raw.githubusercontent.com/Mariannndev/cueflow/main/install.ps1 | iex
+```
+
+Можна й завантажити `.exe` з [Releases](../../releases/latest). У файлу немає платного цифрового підпису, тому після завантаження через браузер Windows покаже «Windows захистив ваш ПК»: натисни «Докладніше» → «Однаково запустити». Якщо у Windows 11 увімкнено Smart App Control, система може заблокувати програму в обох випадках.
 
 Збірка: встанови .NET 8 SDK і виконай `dotnet build src/Cueflow.App -c Release`.
 
