@@ -162,15 +162,15 @@ function mixBar(T) {
   bar.hidden = S.tab !== 'mix';
   if (bar.hidden) return;
   const n = T.items.length;
-  const now = S.queueId === 'mix' && T.current === 0;
-  const action = now && S.playing ? W.pause : W.playall;
-  $('use', play).setAttribute('href', now && S.playing ? '#i-pause' : '#i-play');
+  const at = S.queueId === 'mix' && T.items[T.current] ? T.current : -1; // where the mix stands, if it is the one playing
+  const on = at >= 0 && !!S.track, action = !on ? W.playall : S.playing ? W.pause : W.play;
+  $('use', play).setAttribute('href', on && S.playing ? '#i-pause' : '#i-play');
   $('#mixinfo').textContent = W.mixTitle + (n ? ' · ' + n : '') + (mixStatus.loading ? ' …' : '');
   play.disabled = !n;
   shuffle.disabled = n < 2;
   label(play, action);
   label(shuffle, W.shuffle);
-  play.onclick = () => { if (n) playRow('mix', T.items[0].key); };
+  play.onclick = () => { if (at >= 0) playIndex(at); else if (n) playRow('mix', T.items[0].key); }; // pauses and goes on, not back to the first track
   shuffle.onclick = () => post({ cmd: 'mix', action: 'shuffle' });
 }
 function queueEmpty() {

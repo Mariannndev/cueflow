@@ -1,7 +1,8 @@
 'use strict';
-// The queue is drawn anew on every change. GSAP carries each row from where it was seen to its new place,
+// The queue is drawn anew on every change. Each row is carried from where it was seen to its new place,
 // so a removed, added or moved track can be followed with the eye. A change on the way starts from the current place.
 const Motion = (() => {
+  const EASE = 'cubic-bezier(.22, 1, .36, 1)';
   let tab = null, landed = null;
   const seen = (f) => { for (const li of $$('#rows .row')) f(li, li.dataset.key, li.getBoundingClientRect().top); };
   function rows(draw) {
@@ -9,8 +10,8 @@ const Motion = (() => {
     tab = S.tab;
     if (still) { draw(); landed = null; return; }
     const was = new Map(), from = [], fresh = [];
-    seen((li, key, top) => { was.set(key, top); gsap.killTweensOf(li); });
-    draw();
+    seen((li, key, top) => was.set(key, top));
+    draw(); // makes new rows: what still moved the old ones goes with them
     let kept = 0;
     seen((li, key, top) => {
       if (!was.has(key)) { fresh.push(li); return; }
@@ -20,8 +21,9 @@ const Motion = (() => {
     });
     landed = null;
     if (!kept) return; // another list, not a change in this one
-    for (const [li, dy] of from) gsap.from(li, { y: dy, duration: .34, ease: 'power4.out', clearProps: 'transform' });
-    if (fresh.length && fresh.length <= 6) gsap.from(fresh, { opacity: 0, x: -10, duration: .3, ease: 'power4.out', stagger: .04, clearProps: 'opacity,transform' });
+    // Only the start is given: every row ends as its own style has it (a played one is paler).
+    for (const [li, dy] of from) li.animate([{ transform: `translateY(${dy}px)`, offset: 0 }], { duration: 340, easing: EASE });
+    if (fresh.length <= 6) fresh.forEach((li, i) => li.animate([{ opacity: 0, transform: 'translateX(-10px)', offset: 0 }], { duration: 300, delay: i * 40, easing: EASE, fill: 'backwards' }));
   }
   return { rows, dropped(key) { landed = key; } };
 })();
