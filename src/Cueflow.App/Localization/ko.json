@@ -324,6 +324,7 @@
   "queue.skipped": "재생할 수 없어 건너뜀 · {0}",
   "queue.resume": "혼합 대기열 다시 시작({0})",
   "queue.serviceFailed": "{0}에서 재생되지 않습니다. 로그인과 연결을 확인하세요.",
+  "queue.offline": "{0}에 연결할 수 없습니다. 인터넷을 확인하세요. 곡은 여기서 기다립니다.",
   "library.liked": "좋아요 표시한 곡",
   "library.allFiles": "모든 파일",
   "player.pause": "일시 정지",

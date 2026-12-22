@@ -389,6 +389,9 @@ internal sealed partial class StageController : IDisposable
         if (Environment.GetEnvironmentVariable("CUEFLOW_CLIP_SNAP") is { Length: > 0 } snap) _ = SnapLater(snap);
     }
 
+    /// <summary>Diagnostics: runs a script in the stage's page.</summary>
+    internal Task<string> EvalAsync(string script) => _window?.EvalAsync(script) ?? Task.FromResult("null");
+
     private static bool _scriptRan;
 
     /// <summary>Diagnostics: CUEFLOW_STAGE_SCRIPT=file with lines "wait 5", "snap out.png", "eval js" (the stage), "web js" (the playing service).</summary>
@@ -755,6 +758,7 @@ internal sealed partial class StageController : IDisposable
         json.WriteNumber("current", view.Current);
         json.WriteBoolean("editable", editable);
         json.WriteString("kind", history ? "history" : "queue");
+        json.WriteBoolean("driven", view.Queue is not null);
         json.WriteNumber("manual", view.Manual);
         json.WriteString("cover", view.CurrentArt);
         if (baseCount is int count)
@@ -918,6 +922,7 @@ internal sealed partial class StageController : IDisposable
                 else if (_move is { } move) move(Int("from"), Int("to"));
                 else _ = RefreshQueueAsync();
                 break;
+            case "searchOpen": _ = _catalogs.Library.Host.ReadyReadersAsync(ConnectedSources().Count()); break;
             case "search": _ = SearchAsync(Text("q") ?? "", Int("gen")); break;
             case "playResult":
                 if (_results.Concat(_wordHits.Select(w => w.Track)).FirstOrDefault(r => Key(r) == Text("key")) is { } hit) _playback.Run(() => PlayResult(hit));
@@ -975,9 +980,13 @@ internal sealed partial class StageController : IDisposable
 
     private JsonArray Rows(IEnumerable<SourcedTrack> tracks) => new(tracks.Select(t => (JsonNode)Row(t)).ToArray());
 
+    private CancellationTokenSource? _searching;
+
     private async Task SearchAsync(string query, int gen)
     {
         _resultsGen = gen;
+        _searching?.Cancel(); // the pages that still read the former query are needed for this one
+        var cancel = (_searching = new CancellationTokenSource()).Token;
         if (await LinkTrackAsync(query) is { } linked)
         {
             if (gen != _resultsGen) return;
@@ -989,28 +998,44 @@ internal sealed partial class StageController : IDisposable
         if (gen != _resultsGen) return;
         _wordHits = new();
         _results = Array.Empty<SourcedTrack>();
-        bool namesDone = false, wordsDone = false;
-        async Task Words()
+        var sources = ConnectedSources().ToList();
+        IReadOnlyList<SourcedTrack> liked = Array.Empty<SourcedTrack>(), found = Array.Empty<SourcedTrack>();
+        bool namesDone = false;
+        int looking = 2;
+        void Show()
+        {
+            if (gen != _resultsGen || _window is null) return;
+            _results = SearchText.Order(liked, found, query, 45);
+            _ = SendResultsAsync(gen, namesDone && looking == 0);
+        }
+        // What is kept on this computer is there at once, before any service answers, and without a connection.
+        async Task Look<T>(Func<T> find, Action<T> use)
         {
             try
             {
-                var hits = await Task.Run(() => FindByWords(query));
-                if (gen == _resultsGen) _wordHits = hits;
+                var hits = await Task.Run(find);
+                if (gen == _resultsGen) use(hits);
             }
-            catch (Exception ex) { Log.Warn($"Word search: {ex.Message}"); }
-            wordsDone = true;
-            if (gen == _resultsGen && _window is not null) await SendResultsAsync(gen, namesDone);
+            catch (Exception ex) { Log.Warn($"Search on this computer: {ex.Message}"); }
+            looking--;
+            Show();
         }
-        var wordsTask = Words();
-        await _catalogs.Search.SearchAsync(query, (found, done) =>
+        var own = Task.WhenAll(Look(() => FindLiked(query, sources), hits => liked = hits), Look(() => FindByWords(query), hits => _wordHits = hits));
+        await _catalogs.Search.SearchAsync(query, (list, done) =>
         {
-            if (gen != _resultsGen || _window is null) return;
             namesDone = done;
-            _results = found.Take(45).ToList();
-            _ = SendResultsAsync(gen, done && wordsDone);
-        });
-        await wordsTask;
+            found = list;
+            Show();
+        }, now: true, cancel);
+        await own;
     }
+
+    private IEnumerable<string> ConnectedSources() =>
+        Streaming.WebLibrary.Sources.Where(s => SourcedTrack.ServiceOf(s) is not { } service || _catalogs.Library.Host.IsConnected(service));
+
+    /// <summary>The owner's liked tracks of that name, artist or both, from the lists as they were read last.</summary>
+    private List<SourcedTrack> FindLiked(string query, List<string> sources) => SearchText.Find(
+        sources.SelectMany(s => _catalogs.Library.CachedTracks(Streaming.WebLibrary.Liked(s)) ?? Array.Empty<SourcedTrack>()), SearchText.Names, query, 12);
 
     private async Task SendResultsAsync(int gen, bool done)
     {
@@ -1151,12 +1176,29 @@ internal sealed partial class StageController : IDisposable
         return tracks.Select(t => new SourcedTrack(SourcedTrack.Local, t)).ToList();
     }
 
+    /// <summary>
+    /// A track of the opened list is likely to be played next: its service's player is loaded while the owner looks for it.
+    /// Not at a track on YouTube Music, whose site starts what it opens and would note it as played.
+    /// </summary>
+    private void OpenPlayerEarly(LibraryList list)
+    {
+        if (SourcedTrack.ServiceOf(list.Source) is not { } service || _media.Web is not { } web || !web.Host.IsConnected(service)) return;
+        var first = list.Source == SourcedTrack.YouTubeMusic ? null : _catalogs.Library.CachedTracks(list)?.FirstOrDefault();
+        _ = Early();
+        async Task Early()
+        {
+            try { await web.OpenEarlyAsync(service, first is null ? service.Home : WebLibrary.PageUrl(first) ?? service.Home); }
+            catch (Exception ex) { Log.Warn($"Web player {service.Name}: not opened early: {ex.Message}"); }
+        }
+    }
+
     private async Task OpenListAsync(string url)
     {
         if (url.StartsWith(OwnPrefix, StringComparison.Ordinal)) { OpenOwn(url); return; }
         if (!_lists.TryGetValue(url, out var list)) return;
         _openList = url;
         _reading?.Cancel();
+        OpenPlayerEarly(list);
         if (list.Kind == "liked" && list.Source != SourcedTrack.Local) { _reading = null; await ReadLikedAsync(list); return; }
         if (list.Source == SourcedTrack.Local)
         {

@@ -324,6 +324,7 @@
   "queue.skipped": "{0} konnte nicht gestartet werden und wurde übersprungen",
   "queue.resume": "Gemischte Warteschlange fortsetzen ({0})",
   "queue.serviceFailed": "{0} spielt gerade nicht. Prüfe Anmeldung und Verbindung.",
+  "queue.offline": "{0} ist nicht erreichbar. Prüfe das Internet, der Titel wartet hier.",
   "library.liked": "Lieblingstitel",
   "library.allFiles": "Alle Dateien",
   "player.pause": "Pause",

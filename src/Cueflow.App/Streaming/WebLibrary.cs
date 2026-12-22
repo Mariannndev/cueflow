@@ -163,7 +163,8 @@ internal sealed partial class WebLibrary
             _ => r,
         })).ToList();
 
-    public async Task<IReadOnlyList<SourcedTrack>> SearchAsync(string source, string query)
+    /// <summary>The service's own search; <paramref name="partial"/> gets the rows as soon as they are there, before their covers.</summary>
+    public async Task<IReadOnlyList<SourcedTrack>> SearchAsync(string source, string query, Action<IReadOnlyList<SourcedTrack>>? partial = null, bool now = false, CancellationToken cancel = default)
     {
         var q = Uri.EscapeDataString(query);
         var (url, script) = source switch
@@ -172,7 +173,8 @@ internal sealed partial class WebLibrary
             SourcedTrack.YouTubeMusic => ($"https://music.youtube.com/search?q={q}", YouTubeRows),
             _ => ($"https://soundcloud.com/search/sounds?q={q}", SoundCloudSearchRows),
         };
-        return (await ReadAsync(url, script, 15, null, scroll: false)).Select(r => ToTrack(source, r)).ToList();
+        List<SourcedTrack> Tracks(List<Row> rows) => rows.Select(r => ToTrack(source, r)).ToList();
+        return Tracks(await ReadAsync(url, script, 15, partial is null ? null : rows => partial(Tracks(rows)), cancel, scroll: false, now: now));
     }
 
     /// <summary>Tracks the service suggests after <paramref name="seed"/> (keeps the queue from running out).</summary>
@@ -197,6 +199,10 @@ internal sealed partial class WebLibrary
         _ => null,
     };
 
+    /// <summary>Tests: liked tracks, as if they had been read before.</summary>
+    internal static void PutLiked(string source, params (string Id, string Title, string Artist, string Length)[] tracks) =>
+        SaveCache("tracks|" + Liked(source).Url, tracks.Select(t => new Row(t.Id, t.Title, t.Artist, t.Length, null, "track")).ToList());
+
     private static SourcedTrack ToTrack(string source, Row r) => new(source, new CatalogTrack(
         source == SourcedTrack.Spotify ? "spotify:track:" + r.Id.Split('/')[^1] : r.Id,
         r.Title, r.Artist, "", ParseTime(r.Dur), r.Art, Explicit: r.Explicit));
@@ -219,7 +225,7 @@ internal sealed partial class WebLibrary
 
     private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
 
-    private async Task<List<Row>> ReadAsync(string url, string collect, int max, Action<List<Row>>? partial, CancellationToken cancel = default, bool scroll = true, Func<List<Row>, int, bool>? enough = null)
+    private async Task<List<Row>> ReadAsync(string url, string collect, int max, Action<List<Row>>? partial, CancellationToken cancel = default, bool scroll = true, Func<List<Row>, int, bool>? enough = null, bool now = false)
     {
         var script = Frame.Replace("/*COLLECT*/", collect).Replace("/*MAX*/", max.ToString()).Replace("/*SCROLL*/", scroll ? "true" : "false");
         var last = new List<Row>();
@@ -240,8 +246,8 @@ internal sealed partial class WebLibrary
                 partial(last.ToList());
             }
             return done;
-        }, scroll && max > 50 ? TimeSpan.FromMinutes(12) : TimeSpan.FromSeconds(14), cancel);
-        if (last.Count == 0) Log.Info($"Library: nothing read from {new Uri(url).GetLeftPart(UriPartial.Path)}");
+        }, scroll && max > 50 ? TimeSpan.FromMinutes(12) : TimeSpan.FromSeconds(14), cancel, now);
+        if (last.Count == 0 && !cancel.IsCancellationRequested) Log.Info($"Library: nothing read from {new Uri(url).GetLeftPart(UriPartial.Path)}");
         return last;
     }
 

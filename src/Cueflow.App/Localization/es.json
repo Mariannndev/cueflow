@@ -324,6 +324,7 @@
   "queue.skipped": "Se omitió {0} porque no se pudo reproducir",
   "queue.resume": "Reanudar cola mixta ({0})",
   "queue.serviceFailed": "{0} no reproduce música. Comprueba la sesión y la conexión.",
+  "queue.offline": "No hay conexión con {0}. Comprueba internet, la pista espera aquí.",
   "library.liked": "Favoritos",
   "library.allFiles": "Todos los archivos",
   "player.pause": "Pausa",

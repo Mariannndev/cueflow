@@ -24,6 +24,8 @@ internal sealed class WebPlayerSession
     public DateTimeOffset Stamp = DateTimeOffset.Now;
     public bool Playing;
     public bool Explicit;
+    /// <summary>An advert plays (where the site marks it).</summary>
+    public bool Advert;
     /// <summary>The page's playback speed (Nightcore, Slowed): the track's time runs this much faster.</summary>
     public double Rate = 1;
     /// <summary>This player's sound may not be read (protected): of the effects only the speed works.</summary>
@@ -51,6 +53,12 @@ internal sealed class WebPlayerSession
 
     /// <summary>Opened ahead of time while another service plays: it must stay silent and unseen.</summary>
     public bool Waiting { get; set; }
+
+    /// <summary>What it plays muted, because that is not the track being started; null when it may be heard.</summary>
+    public string? SilencedTitle { get; set; }
+
+    /// <summary>Its page could not be loaded: no internet, or the site does not answer.</summary>
+    public bool Unreachable { get; set; }
 
     /// <summary>The page says this track can't be played here.</summary>
     public bool TrackUnavailable { get; set; }
@@ -104,9 +112,14 @@ internal sealed class WebPlayerSession
         catch (Exception ex) { Core.Log.Warn($"Web player {Service.Name}: command {cmd} failed: {ex.Message}"); }
     }
 
+    /// <summary>When it was last sent to load a page as a whole.</summary>
+    public DateTimeOffset NavigatedAt { get; private set; } = DateTimeOffset.Now;
+
     public void Navigate(string url)
     {
         PreparedUrl = null;
+        NavigatedAt = DateTimeOffset.Now;
+        Unreachable = false;
         Rouse();
         try { Web.Navigate(url); }
         catch (Exception ex) { Core.Log.Warn($"Web player {Service.Name}: navigate failed: {ex.Message}"); }

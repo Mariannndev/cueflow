@@ -143,6 +143,9 @@ internal sealed class IslandWebWindow : Form
             core.ProcessFailed += (_, e) =>
             {
                 Log.Warn($"Island: page process failed ({e.ProcessFailedKind})");
+                // The browser starts its helper processes (graphics, sound, network) again by itself: the page lives on.
+                if (e.ProcessFailedKind is not (CoreWebView2ProcessFailedKind.RenderProcessExited or CoreWebView2ProcessFailedKind.RenderProcessUnresponsive
+                    or CoreWebView2ProcessFailedKind.BrowserProcessExited)) return;
                 _listening = false;
                 if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited && !_closed) core.Reload();
                 else Fail($"browser gone ({e.ProcessFailedKind})");

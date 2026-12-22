@@ -74,7 +74,12 @@ internal sealed class MediaHub : IMediaProvider
     public LocalFileProvider Local => _local;
     public BrowserMediaProvider Browser => _browser;
     public WebPlayerProvider? Web => _web;
-    public bool AutoPausePrevious { get; set; } = true;
+    public bool AutoPausePrevious
+    {
+        get => _autoPause;
+        set { _autoPause = value; if (_web is not null) _web.AutoPausePrevious = value; }
+    }
+    private bool _autoPause = true;
 
     /// <summary>The queue's track that isn't sounding yet (see <see cref="UpcomingProvider"/>).</summary>
     public UpcomingProvider Upcoming { get; } = new();
@@ -146,7 +151,9 @@ internal sealed class MediaHub : IMediaProvider
             {
                 // Spotify plays an account in one place at a time: the Spotify app mirrors what Cueflow's web player plays,
                 // and pausing it pauses the account, so Cueflow's own track too (it then started over and over).
-                var others = _providers.Where(p => p != changed && p.State == PlayState.Playing && !SameAccount(p.ActiveSourceId, changed.ActiveSourceId)).ToList();
+                // The queue's track that was opening is no other source when the web player starts: this is that track.
+                var others = _providers.Where(p => p != changed && p.State == PlayState.Playing && !(p == Upcoming && changed == _web)
+                    && !SameAccount(p.ActiveSourceId, changed.ActiveSourceId)).ToList();
                 if (others.Count > 0 && AutoPausePrevious)
                 {
                     foreach (var o in others)

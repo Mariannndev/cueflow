@@ -63,6 +63,9 @@ internal static class Program
             return Media.SmtcList.Run(args[1], args.Length >= 3 ? args[2] : null);
         if (args.Length >= 1 && args[0] == "--queue-selftest")
             return Media.Queue.MixedQueue.RunSelfTest();
+        // Offline check of how typed words are matched: Cueflow.exe --search-selftest
+        if (args.Length >= 1 && args[0] == "--search-selftest")
+            return Media.Catalog.SearchText.SelfTest();
 
         // Offline window pictures (throw-away config, no mutex): --mini-snap <folder>, --settings-snap <folder> [lang]
         if (args.Length >= 2 && args[0] == "--room-test")

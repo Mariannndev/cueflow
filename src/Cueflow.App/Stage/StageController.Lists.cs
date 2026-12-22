@@ -351,7 +351,7 @@ internal sealed partial class StageController
         {
             var hit = found.FirstOrDefault(t => t.Original.Title.Equals(title, StringComparison.OrdinalIgnoreCase)) ?? (last ? found.FirstOrDefault() : null);
             if (hit is not null || last) done.TrySetResult(hit);
-        });
+        }, now: true);
         return await Task.WhenAny(done.Task, Task.Delay(15000)) == done.Task ? done.Task.Result : null;
     }
 

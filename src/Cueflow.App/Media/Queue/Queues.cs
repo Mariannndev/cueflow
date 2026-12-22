@@ -32,11 +32,12 @@ internal sealed class Queues : IDisposable
         ApplyRepeat();
         if (Shuffle) { Auto.SetShuffled(true); Mine.SetShuffled(true); Mix.SetShuffled(true); }
         media.Upcoming.Resume = () => Playing.ResumeAsync();
+        media.Upcoming.Pause = () => Playing.PauseStart();
         media.Upcoming.Next = () => Playing.NextAsync();
         media.Upcoming.Previous = () => Playing.PreviousAsync();
         // Keep the next service warm. MixedQueue adjusts the lead time to recent starts.
         if (media.Web is { } web)
-            web.NeededSoon = s => Playing.IsActive && Playing.Upcoming is { } next && Catalog.SourcedTrack.ServiceOf(next.Source) == s;
+            web.NeededSoon = s => Playing.IsActive && Playing.ComesSoon(s);
     }
 
     public MixedQueue Auto { get; }

@@ -541,6 +541,7 @@ internal sealed class AppHost : ApplicationContext
     {
         _tray.RefreshPowerMode();
         _webPlayers.GameMode = _config.Current.GameMode;
+        _webPlayers.Sparing = () => PowerSaver.ShouldOptimize(_config.Current);
         _wallpaper.Suspended = _sessionSuspended || _config.Current.GameMode;
         _stage?.RefreshPower();
     }

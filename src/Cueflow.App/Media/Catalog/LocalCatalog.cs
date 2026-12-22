@@ -40,11 +40,7 @@ internal sealed class LocalCatalog : CatalogBase
     }
 
     public override Task<IReadOnlyList<CatalogTrack>> SearchAsync(string q) =>
-        Task.FromResult<IReadOnlyList<CatalogTrack>>(Library.Tracks.Where(t =>
-                t.Title.Contains(q, StringComparison.CurrentCultureIgnoreCase) ||
-                t.Artist.Contains(q, StringComparison.CurrentCultureIgnoreCase) ||
-                t.Album.Contains(q, StringComparison.CurrentCultureIgnoreCase))
-            .Take(500).Select(ToCatalog).ToList());
+        Task.FromResult<IReadOnlyList<CatalogTrack>>(SearchText.Find(Library.Tracks, t => (t.Title, t.Artist, t.Album), q, 500).Select(ToCatalog).ToList());
 
     public override Task<IReadOnlyList<CatalogTrack>> GetLikedAsync()
     {

@@ -421,7 +421,8 @@ internal sealed class LyricsService
 
     private static async Task<LyricsDoc?> LrclibGetAsync(LyricsQuery q, CancellationToken ct)
     {
-        if (q.Duration <= TimeSpan.Zero) return null; // /get needs the duration to match
+        // It needs the duration to match, and refuses (400) a track without an artist: a sound on a web page, say.
+        if (q.Duration <= TimeSpan.Zero || q.Duration.TotalSeconds > 3600 || FirstArtist(q.Artist).Length == 0) return null;
         // With the album first (exact signature), then without it: streaming services often name albums differently.
         foreach (var album in string.IsNullOrWhiteSpace(q.Album) ? new string?[] { null } : new string?[] { q.Album, null })
         {

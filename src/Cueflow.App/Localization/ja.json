@@ -324,6 +324,7 @@
   "queue.skipped": "再生できないため {0} をスキップしました",
   "queue.resume": "ミックスキューを再開（{0}）",
   "queue.serviceFailed": "{0} は再生していません。ログインと接続を確認してください。",
+  "queue.offline": "{0} に接続できません。インターネットを確認してください。曲はここで待機します。",
   "library.liked": "お気に入りの曲",
   "library.allFiles": "すべてのファイル",
   "player.pause": "一時停止",

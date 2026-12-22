@@ -150,10 +150,19 @@ internal sealed class StageWindow : Window
         if (on) SetWindowPos(_hwnd, IntPtr.Zero, 0, 0, 0, 0, 0x1 | 0x2 | 0x10);
     }
 
+    /// <summary>Tests: the window stands where nobody sees it, and takes no focus.</summary>
+    internal static bool OffScreen { get; set; }
+
     private void PlaceWindow()
     {
         Width = Math.Max(MinWidth, _settings.Width);
         Height = Math.Max(MinHeight, _settings.Height);
+        if (OffScreen)
+        {
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            (Left, Top, ShowActivated, ShowInTaskbar) = (-20000, 0, false, false);
+            return;
+        }
         bool seen = _settings is { Left: { } l, Top: { } t } && Core.ScreenPlace.Seen(l, t, Width, Height);
         if (seen)
         {

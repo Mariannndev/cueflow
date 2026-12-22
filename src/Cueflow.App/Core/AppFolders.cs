@@ -13,7 +13,10 @@ internal static class AppFolders
 
     private static string Open()
     {
-        var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Cueflow");
+        // The checks (--webplayer-test <what> <outDir>) keep it all beside their report: nothing of the owner's is read or written.
+        var data = Environment.GetCommandLineArgs().Skip(1).ToArray() is ["--webplayer-test", _, var dir, ..]
+            ? Path.GetFullPath(Path.Combine(dir, "data"))
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Cueflow");
         Directory.CreateDirectory(data);
         return data;
     }

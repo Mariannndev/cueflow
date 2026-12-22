@@ -324,6 +324,7 @@
   "queue.skipped": "无法播放，已跳过 {0}",
   "queue.resume": "继续混合队列（{0}）",
   "queue.serviceFailed": "{0} 当前未播放。请检查登录状态和网络。",
+  "queue.offline": "无法连接 {0}。请检查网络，曲目会在此等候。",
   "library.liked": "喜欢的歌曲",
   "library.allFiles": "所有文件",
   "player.pause": "暂停",

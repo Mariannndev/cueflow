@@ -245,7 +245,7 @@ internal sealed class TogetherController : IDisposable
     {
         var done = new TaskCompletionSource<IReadOnlyList<SourcedTrack>>(TaskCreationOptions.RunContinuationsAsynchronously);
         var first = artist.Split(',', '&', ';')[0].Trim();
-        _ = _catalogs.Search.SearchAsync($"{first} {title}", (found, last) => { if (last) done.TrySetResult(found); });
+        _ = _catalogs.Search.SearchAsync($"{first} {title}", (found, last) => { if (last) done.TrySetResult(found); }, now: true);
         var list = await Task.WhenAny(done.Task, Task.Delay(TimeSpan.FromSeconds(15))) == done.Task ? done.Task.Result : Array.Empty<SourcedTrack>();
         return list
             .Where(t => WebPlayerProvider.SameTitle(t.Original.Title, title)

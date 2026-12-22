@@ -324,6 +324,7 @@
   "queue.skipped": "Não foi possível iniciar {0}. Faixa pulada",
   "queue.resume": "Retomar fila mista ({0})",
   "queue.serviceFailed": "{0} não está tocando. Verifique o login e a conexão.",
+  "queue.offline": "Sem conexão com {0}. Verifique a internet, a faixa espera aqui.",
   "library.liked": "Faixas curtidas",
   "library.allFiles": "Todos os arquivos",
   "player.pause": "Pausar",

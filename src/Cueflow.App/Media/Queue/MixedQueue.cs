@@ -106,6 +106,34 @@ internal sealed partial class MixedQueue : IDisposable
     /// <summary>The track that comes after the current one; null when nothing does.</summary>
     public SourcedTrack? Upcoming => After(_currentIndex) is >= 0 and var i && i != _currentIndex ? _items[i] : null;
 
+    /// <summary>The next track that will really start: those already found gone are passed over.</summary>
+    public SourcedTrack? NextToStart
+    {
+        get
+        {
+            foreach (var track in Coming(1)) return track;
+            return null;
+        }
+    }
+
+    /// <summary>Does one of the next few tracks play in this service: only the next one while memory is short.</summary>
+    public bool ComesSoon(StreamingService service) => (_media?.Web?.Host.RoomToKeep == true ? Coming(LookAhead) : Coming(1)).Any(t => SourcedTrack.ServiceOf(t.Source) == service);
+
+    private const int LookAhead = 6;
+
+    private IEnumerable<SourcedTrack> Coming(int count)
+    {
+        for (int i = After(_currentIndex), n = 0; i >= 0 && i != _currentIndex && n < _items.Count && count > 0; i = After(i), n++)
+        {
+            if (IsGone(_items[i])) continue;
+            count--;
+            yield return _items[i];
+        }
+    }
+
+    private bool IsGone(SourcedTrack item) =>
+        item.Source != SourcedTrack.Local && _media?.Web is { } web && WebLibrary.PageUrl(item) is { } url && web.IsGone(url);
+
     private int After(int index) => index + 1 < _items.Count ? index + 1 : StartsOver && _items.Count > 0 ? Math.Min(_listStart, _items.Count - 1) : -1;
 
     /// <summary>Where the list now playing begins: before it stands what played earlier (repeat starts over from here).</summary>
@@ -140,6 +168,26 @@ internal sealed partial class MixedQueue : IDisposable
     {
         if (Current is null) return Task.CompletedTask;
         return PlayAsync(_currentIndex, _media?.IsUpcomingActive == true ? _media.Upcoming.Position : SavedPosition);
+    }
+
+    /// <summary>Paused while its service still opened the track: it does not start, and waits here until it is played.</summary>
+    public void PauseStart()
+    {
+        if (!IsActive || !_starting || _media is null || Current is not { } track || !ReferenceEquals(_media.Upcoming.Shown, track)) return;
+        Log.Info($"MixedQueue: paused while '{track.Original.Title}' was opening");
+        WaitHere(track, SavedPosition);
+    }
+
+    /// <summary>Stops driving playback, with the current track standing by for "play".</summary>
+    private void WaitHere(SourcedTrack track, TimeSpan at)
+    {
+        IsActive = false;
+        _startGen++;
+        _starting = false;
+        _media!.Web?.CancelStart();
+        ResetWatchState();
+        _media.Upcoming.Show(track, at, starting: false);
+        RaiseChanged();
     }
 
     // ---------- list operations ----------
@@ -190,7 +238,10 @@ internal sealed partial class MixedQueue : IDisposable
     }
 
     /// <summary>Starts playing the item at <paramref name="index"/> and activates the mixed queue.</summary>
-    public Task PlayAsync(int index, TimeSpan at = default)
+    public Task PlayAsync(int index, TimeSpan at = default) => PlayAsync(index, at, chosen: true);
+
+    /// <summary><paramref name="chosen"/>: the owner asked for this very track, so it is tried even when it was gone before.</summary>
+    private Task PlayAsync(int index, TimeSpan at, bool chosen)
     {
         if (index < 0 || index >= _items.Count) return Task.CompletedTask;
         _currentIndex = index;
@@ -204,7 +255,7 @@ internal sealed partial class MixedQueue : IDisposable
         ResetWatchState();
         Save(cursorOnly: true);
         RaiseChanged();
-        return StartFromIndexAsync(index, gen, at);
+        return StartFromIndexAsync(index, gen, at, chosen);
     }
 
     public void Play(int index) => _ = PlayAsync(index);
@@ -459,7 +510,7 @@ internal sealed partial class MixedQueue : IDisposable
             Deactivate();
             return Task.CompletedTask;
         }
-        return PlayAsync(next);
+        return PlayAsync(next, TimeSpan.Zero, chosen: false);
     }
 
     public void Next() => _ = NextAsync();
@@ -472,7 +523,8 @@ internal sealed partial class MixedQueue : IDisposable
             return _media.SeekAsync(TimeSpan.Zero);
 
         int prev = _currentIndex > 0 ? _currentIndex - 1 : StartsOver ? _items.Count - 1 : 0;
-        return PlayAsync(prev);
+        while (prev > 0 && IsGone(_items[prev])) prev--;
+        return PlayAsync(prev, TimeSpan.Zero, chosen: false);
     }
 
     public void Previous() => _ = PreviousAsync();
@@ -563,9 +615,9 @@ internal sealed partial class MixedQueue : IDisposable
 
     // ---------- service playback ----------
 
-    private async Task StartFromIndexAsync(int index, int gen, TimeSpan at = default)
+    private async Task StartFromIndexAsync(int index, int gen, TimeSpan at = default, bool chosen = false)
     {
-        int failures = 0;
+        int failures = 0, skipped = 0;
         while (index >= 0 && index < _items.Count)
         {
             if (gen != _startGen || !IsActive || _disposed) return;
@@ -584,14 +636,18 @@ internal sealed partial class MixedQueue : IDisposable
             SavedPosition = at;
             SavePosition();
 
+            _asked.RemoveAll(x => DateTimeOffset.UtcNow - x.At > TimeSpan.FromSeconds(25));
+            _asked.Add((item.Original.Title, DateTimeOffset.UtcNow));
+
             Log.Info($"MixedQueue: starting #{index} [{item.Source}] {item.Original.Artist} — {item.Original.Title}");
             var loadStarted = System.Diagnostics.Stopwatch.GetTimestamp();
-            bool ok;
+            bool ok, known = !chosen && IsGone(item);
+            chosen = false; // the ones after it come by themselves
             try
             {
-                ok = _starter is not null
+                ok = !known && (_starter is not null
                     ? await _starter(item)
-                    : _media is null || await StartInServiceAsync(item, at);
+                    : _media is null || await StartInServiceAsync(item, at));
             }
             catch (Exception ex)
             {
@@ -617,9 +673,19 @@ internal sealed partial class MixedQueue : IDisposable
                 return;
             }
 
-            Log.Warn($"MixedQueue: skipping #{index} [{item.Source}] '{item.Original.Title}' (start failed)");
-            if (_media is not null) Unavailable?.Invoke(item);
-            if (++failures >= 2 && _media is not null)
+            if (item.Source != SourcedTrack.Local && _media?.Web?.NoConnection == true)
+            {
+                // Nothing is wrong with the track, and the next one would not open either.
+                Notice?.Invoke(Loc.T("queue.offline", SourcedTrack.Label(item.Source)));
+                WaitHere(item, at);
+                return;
+            }
+
+            // A track its service no longer has, or a file that is not there, says nothing about the others.
+            bool gone = known || item.Source == SourcedTrack.Local || _media?.Web?.TrackGone == true;
+            Log.Warn($"MixedQueue: skipping #{index} [{item.Source}] '{item.Original.Title}' ({(known ? "gone, as before" : gone ? "gone" : "start failed")})");
+            if (_media is not null && !known) Unavailable?.Invoke(item);
+            if (((!gone && ++failures >= 2) || skipped >= 10) && _media is not null)
             {
                 // Two in a row is the service or the network, not the track: stop here instead of running through the queue.
                 Notice?.Invoke(Loc.T("queue.serviceFailed", SourcedTrack.Label(item.Source)));
@@ -629,7 +695,7 @@ internal sealed partial class MixedQueue : IDisposable
                 return;
             }
             Notice?.Invoke(Loc.T("queue.skipped", item.Original.Title));
-            if (failures >= _items.Count) break;
+            if (++skipped >= _items.Count) break;
             index = After(_currentIndex); // a library refresh may have moved the starting track
             at = default;
         }
@@ -656,6 +722,7 @@ internal sealed partial class MixedQueue : IDisposable
 
         if (item.Source == SourcedTrack.Local)
         {
+            _media.Web?.CancelStart(); // a track that a service still opens must not start over this one
             if (!StartLocal(item.Original)) return false;
             if (at > TimeSpan.Zero) await SafeAsync(() => _media.Local.SeekAsync(at));
             return true;
@@ -668,7 +735,7 @@ internal sealed partial class MixedQueue : IDisposable
         }
         _media.Upcoming.Show(item, at, starting: true);
         // With the Spotify app open, Spotify may start the track there; that is fine too.
-        return await web.PlayTrackAsync(service, url, item.Original.Title, at, () =>
+        return await web.PlayTrackAsync(service, url, item.Original.Title, at, item.Original.Duration, () =>
             _media.Smtc.State == PlayState.Playing && SourcedTrack.FromSession(_media.Smtc.ActiveSourceId) == item.Source &&
             WebPlayerProvider.SameTitle(_media.Smtc.Track?.Title, item.Original.Title));
     }
@@ -787,6 +854,12 @@ internal sealed partial class MixedQueue : IDisposable
                     // A title that flashes by for a moment is no reason to.
                     if (_strangerKey != track.Key) { _strangerKey = track.Key; _strangerAt = now; return; }
                     if (now - _strangerAt < TimeSpan.FromSeconds(0.8)) return;
+                    if (LateAnswer(track.Title))
+                    {
+                        Log.Info($"MixedQueue: '{track.Title}' was skipped and started late, starting #{_currentIndex} again");
+                        _ = AutoAdvanceAsync(_currentIndex);
+                        return;
+                    }
                     TriggerAutoAdvance(_currentIndex, $"service moved on to '{track.Title}'");
                     return;
                 }
@@ -857,6 +930,16 @@ internal sealed partial class MixedQueue : IDisposable
         _heldSince = DateTimeOffset.UtcNow;
     }
 
+    // What the services were asked for lately. Skipping quickly, one of them may start after the track that was meant.
+    private readonly List<(string Title, DateTimeOffset At)> _asked = new();
+
+    /// <summary>The service plays a track that was skipped a moment ago: a late answer, not its own next track.</summary>
+    internal bool LateAnswer(string title)
+    {
+        if (Current is not { } ours || WebPlayerProvider.SameTitle(title, ours.Original.Title)) return false;
+        return _asked.RemoveAll(x => DateTimeOffset.UtcNow - x.At < TimeSpan.FromSeconds(25) && WebPlayerProvider.SameTitle(x.Title, title)) > 0;
+    }
+
     private void TriggerAutoAdvance(int fromIndex, string reason)
     {
         if (!IsActive || _starting || _advancing || fromIndex != _currentIndex) return;
@@ -906,7 +989,9 @@ internal sealed partial class MixedQueue : IDisposable
         {
             _endTimed = false;
             // The position the page reported last is already old by now: go on at the time that was set.
-            if (gen == _startGen && !_disposed && _confirmedPlaying && _media?.State == PlayState.Playing) TriggerAutoAdvance(_currentIndex, "track ended");
+            // Unless the owner went back in the track meanwhile.
+            if (gen == _startGen && !_disposed && _confirmedPlaying && _media?.State == PlayState.Playing
+                && _media.Duration - _media.Position < CutBefore + TimeSpan.FromSeconds(1.5)) TriggerAutoAdvance(_currentIndex, "track ended");
         });
     }
 
@@ -914,15 +999,29 @@ internal sealed partial class MixedQueue : IDisposable
 
     private SourcedTrack? _prepared;
 
+    // The track during which the services further down the list were looked at.
+    private SourcedTrack? _lookedAhead;
+
     private void PrepareNext(TimeSpan left, TimeSpan sinceStart)
     {
-        if (_media?.Web is not { } web || Repeat == RepeatMode.One || Upcoming is not { } next || ReferenceEquals(next, _prepared)) return;
+        // The player of a service that comes up in a few tracks is loaded early (one per track): "Next" does not wait for it.
+        if (_media?.Web is { } early && sinceStart > TimeSpan.FromSeconds(6) && !ReferenceEquals(_lookedAhead, Current) && early.Host.RoomToOpen)
+        {
+            _lookedAhead = Current;
+            foreach (var item in Coming(LookAhead).Skip(1))
+                if (SourcedTrack.ServiceOf(item.Source) is { } later && early.Host.Get(later) is null && WebLibrary.PageUrl(item) is { } page)
+                {
+                    _ = SafeAsync(() => early.OpenEarlyAsync(later, page));
+                    break;
+                }
+        }
+        if (_media?.Web is not { } web || Repeat == RepeatMode.One || NextToStart is not { } next || ReferenceEquals(next, _prepared)) return;
         if (SourcedTrack.ServiceOf(next.Source) is not { } service || WebLibrary.PageUrl(next) is not { } url) return;
         // A player that is already loaded turns to the page at once; loading another one waits until the end is near.
         bool loaded = web.Host.Get(service) is not null;
         double lead = Math.Clamp(8 + _loadSeconds * 3, 12, 65);
         if (web.Host.GameMode) lead = Math.Min(lead, 12);
-        if (sinceStart < TimeSpan.FromSeconds(3) || ((!loaded || web.Host.GameMode) && left > TimeSpan.FromSeconds(lead))) return;
+        if (sinceStart < TimeSpan.FromSeconds(3) || (((!loaded && !web.Host.RoomToOpen) || web.Host.GameMode) && left > TimeSpan.FromSeconds(lead))) return;
         _prepared = next;
         _ = SafeAsync(() => web.PrepareAsync(service, url));
     }
@@ -933,9 +1032,9 @@ internal sealed partial class MixedQueue : IDisposable
         try
         {
             int gen = ++_startGen;
+            if (_addedAfterCurrent > 0 && nextIndex != _currentIndex) _addedAfterCurrent--;
             _currentIndex = nextIndex;
             _held = null;
-            if (_addedAfterCurrent > 0) _addedAfterCurrent--;
             ResetWatchState();
             Save(cursorOnly: true);
             RaiseChanged();
@@ -1395,6 +1494,13 @@ internal sealed partial class MixedQueue : IDisposable
             File.WriteAllText(tmp, "{ damaged");
             using (var saved = new MixedQueue(null, tmp))
                 Check("recover_queue_backup", saved.Current == c && saved.Count == 4);
+            // 13b. A track that was skipped and starts late is told from the service's own next one, and only once
+            q.ReplaceAndPlayAsync(new[] { a, b, d }, 0).GetAwaiter().GetResult();
+            q.NextAsync().GetAwaiter().GetResult();
+            q.NextAsync().GetAwaiter().GetResult();
+            Check("skipped_track_comes_late", q.Current == d && !q.LateAnswer("Remix D") && !q.LateAnswer("Something Else")
+                && q.LateAnswer("Track A") && !q.LateAnswer("Track A") && q.LateAnswer("Track B"));
+
             // 14. Clear
             q.Clear();
             using var afterClear = new MixedQueue(null, tmp);

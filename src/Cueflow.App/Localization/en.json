@@ -324,6 +324,7 @@
   "queue.skipped": "Skipped (couldn't start): {0}",
   "queue.resume": "Resume mixed queue ({0})",
   "queue.serviceFailed": "{0} is not playing right now. Check your sign-in and the connection.",
+  "queue.offline": "{0} can't be reached. Check your internet, the track waits here.",
   "library.liked": "Liked tracks",
   "library.allFiles": "All files",
   "player.pause": "Pause",

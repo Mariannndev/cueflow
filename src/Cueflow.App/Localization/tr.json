@@ -324,6 +324,7 @@
   "queue.skipped": "Başlatılamadığı için atlandı · {0}",
   "queue.resume": "Karma sırayı sürdür ({0})",
   "queue.serviceFailed": "{0} şu an çalmıyor. Oturumu ve bağlantıyı kontrol et.",
+  "queue.offline": "{0} ile bağlantı yok. İnterneti kontrol et, parça burada bekliyor.",
   "library.liked": "Beğenilenler",
   "library.allFiles": "Tüm dosyalar",
   "player.pause": "Duraklat",

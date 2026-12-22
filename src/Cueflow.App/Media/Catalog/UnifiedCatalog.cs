@@ -43,13 +43,23 @@ internal sealed class UnifiedSearch
         _library = library;
     }
 
-    /// <summary>Each service answers in its own time; <paramref name="found"/> gets the list so far after every answer.</summary>
-    public async Task SearchAsync(string query, Action<IReadOnlyList<SourcedTrack>, bool> found)
+    /// <summary>
+    /// Each service answers in its own time; <paramref name="found"/> gets the list so far as it grows, and "true" with the
+    /// last one. With <paramref name="now"/> the owner waits for it: it does not stand behind lists that are being read.
+    /// </summary>
+    public async Task SearchAsync(string query, Action<IReadOnlyList<SourcedTrack>, bool> found, bool now = false, CancellationToken cancel = default)
     {
         var parts = new Dictionary<string, IReadOnlyList<SourcedTrack>>();
         // The host already keeps who is signed in in memory: no cookie read per search.
         var sources = WebLibrary.Sources.Where(s => SourcedTrack.ServiceOf(s) is not { } svc || _library.Host.IsConnected(svc)).ToList();
         int left = 1 + sources.Count;
+
+        void Tell(string source, IReadOnlyList<SourcedTrack> rows)
+        {
+            if (cancel.IsCancellationRequested) return;
+            parts[source] = rows;
+            found(Merge(parts), false);
+        }
 
         async Task One(string source, Func<Task<IReadOnlyList<SourcedTrack>>> search)
         {
@@ -58,7 +68,7 @@ internal sealed class UnifiedSearch
             catch (Exception ex) { Log.Warn($"Search in {source} failed: {ex.Message}"); }
             parts[source] = result;
             left--;
-            if (result.Count > 0 || left == 0) found(Merge(parts), left == 0);
+            if (!cancel.IsCancellationRequested && (result.Count > 0 || left == 0)) found(Merge(parts), left == 0);
         }
 
         var tasks = new List<Task>
@@ -67,7 +77,7 @@ internal sealed class UnifiedSearch
         };
         tasks.AddRange(sources.Select(s => One(s, async () =>
             SourcedTrack.ServiceOf(s) is not null || await _library.IsSignedInAsync(s) == true
-                ? await _library.SearchAsync(s, query)
+                ? await _library.SearchAsync(s, query, rows => Tell(s, rows), now, cancel)
                 : Array.Empty<SourcedTrack>())));
         await Task.WhenAll(tasks);
     }

@@ -29,6 +29,7 @@ internal sealed class WebPlayerHost : IDisposable
     private readonly string _statePath;
     private readonly Dictionary<string, WebPlayerSession> _sessions = new();
     private readonly Dictionary<string, Task<WebPlayerSession?>> _starting = new();
+    private readonly Dictionary<string, string> _openAt = new();
     private readonly HiddenHostForm _form = new();
     private Task<CoreWebView2Environment?>? _env;
     private CoreWebView2Controller? _utility;
@@ -52,7 +53,7 @@ internal sealed class WebPlayerHost : IDisposable
     /// <summary>Players the app still counts on (the one in use, the next track's): kept loaded, though asleep when silent.</summary>
     public Func<WebPlayerSession, bool>? Keep { get; set; }
 
-    private static readonly TimeSpan SleepAfter = TimeSpan.FromSeconds(20), CloseAfter = TimeSpan.FromSeconds(90); // a silent page holds 300–400 MB
+    private static readonly TimeSpan SleepAfter = TimeSpan.FromSeconds(20), CloseAfter = TimeSpan.FromSeconds(90), KeepFor = TimeSpan.FromMinutes(20); // a silent page holds 300–400 MB
 
     /// <summary>Silent players go to sleep; ones nobody needs any more are closed (their renderer frees its memory).</summary>
     public bool GameMode { get; set; }
@@ -73,16 +74,37 @@ internal sealed class WebPlayerHost : IDisposable
         finally { temporary?.Close(); }
     }
 
-    private void Tidy()
+    /// <summary>On battery or saving energy: no page is held longer than it is needed.</summary>
+    public Func<bool>? Sparing { get; set; }
+
+    /// <summary>Tests: how much memory is free, in GB.</summary>
+    public Func<double>? Free { get; set; }
+
+    // A track starts in a third of a second in a page that is ready, in two seconds in one that is open, and in five to
+    // six where the player must be loaded first. A page takes 300 to 450 MB, so they are held only while there is plenty.
+    private bool Spare(double gigabytes) => !GameMode && Sparing?.Invoke() != true && (Free?.Invoke() ?? Core.FreeMemory.Gigabytes) > gigabytes;
+
+    /// <summary>There is memory for one more service's page, ahead of its first track.</summary>
+    public bool RoomToOpen => Spare(3.5);
+
+    /// <summary>There is memory to leave the pages of the services that do not play open.</summary>
+    public bool RoomToKeep => Spare(2.5);
+
+    /// <summary>Tests: do now what is done every 15 seconds, as if the pages had been idle for that much longer.</summary>
+    public void TidyNow(TimeSpan older) => Tidy(older);
+
+    private void Tidy(TimeSpan older = default)
     {
         if (_disposed) return;
-        var now = DateTimeOffset.Now;
-        int idleSlots = GameMode ? 0 : 1;
+        var now = DateTimeOffset.Now + older;
+        bool keep = RoomToKeep;
+        int idleSlots = GameMode ? 0 : keep ? 2 : 1;
+        var closeAfter = keep ? KeepFor : CloseAfter;
         foreach (var s in _sessions.Values.OrderByDescending(x => x.LastUsed).ToList())
         {
             if (s.Visible || s.Playing) { if (s.Resting) s.Rouse(); continue; }
             var idle = now - s.LastUsed;
-            if (Keep?.Invoke(s) != true && (idle > CloseAfter || (--idleSlots < 0 && idle.TotalSeconds > (GameMode ? 8 : 30))))
+            if (Keep?.Invoke(s) != true && (idle > closeAfter || (--idleSlots < 0 && idle.TotalSeconds > (GameMode ? 8 : 30))))
             { Close(s.Service); continue; }
             if (idle > (GameMode ? TimeSpan.FromSeconds(6) : SleepAfter)) s.Rest();
         }
@@ -100,6 +122,9 @@ internal sealed class WebPlayerHost : IDisposable
 
     /// <summary>Tests: keep every page muted (playback still runs and is still detected).</summary>
     public bool Muted { get; set; }
+
+    /// <summary>Tests: called with each new player before its page goes anywhere.</summary>
+    public Action<WebPlayerSession>? Opening { get; set; }
 
     public IEnumerable<WebPlayerSession> Sessions => _sessions.Values;
     public WebPlayerSession? Get(StreamingService s) => _sessions.GetValueOrDefault(s.Id);
@@ -227,11 +252,21 @@ internal sealed class WebPlayerHost : IDisposable
         return controller;
     }
 
+    /// <summary>
+    /// No internet, or the site does not answer. "Connection aborted" is not among them: a page that is sent on while it
+    /// still loads ends like that.
+    /// </summary>
+    private static bool Unanswered(CoreWebView2WebErrorStatus status) => status is CoreWebView2WebErrorStatus.HostNameNotResolved
+        or CoreWebView2WebErrorStatus.Disconnected or CoreWebView2WebErrorStatus.CannotConnect or CoreWebView2WebErrorStatus.ServerUnreachable
+        or CoreWebView2WebErrorStatus.Timeout or CoreWebView2WebErrorStatus.ConnectionReset;
+
     // Hidden, muted pages for reading a service's lists and search, so that never interrupts what plays.
     private const int MaxReaders = 2;
     private static readonly TimeSpan ReaderIdle = TimeSpan.FromSeconds(6); // a reading page holds ~150 MB
     private readonly Stack<CoreWebView2Controller> _idleReaders = new();
     private readonly SemaphoreSlim _readers = new(MaxReaders, MaxReaders);
+    // What the owner waits for (the search, one page per service) does not stand behind a list that is read for a minute.
+    private readonly SemaphoreSlim _askedReaders = new(3, 3);
     private int _readsRunning, _readsDone;
 
     /// <summary>
@@ -246,10 +281,14 @@ internal sealed class WebPlayerHost : IDisposable
         return result;
     }
 
-    /// <summary>Like <see cref="ReadPageAsync"/>, but the script runs again and again until <paramref name="onResult"/> has enough.</summary>
-    public async Task ReadListAsync(string url, string readScript, Func<string, bool> onResult, TimeSpan timeout, CancellationToken cancel = default)
+    /// <summary>
+    /// Like <see cref="ReadPageAsync"/>, but the script runs again and again until <paramref name="onResult"/> has enough.
+    /// <paramref name="now"/>: the owner is waiting for it.
+    /// </summary>
+    public async Task ReadListAsync(string url, string readScript, Func<string, bool> onResult, TimeSpan timeout, CancellationToken cancel = default, bool now = false)
     {
-        try { await _readers.WaitAsync(cancel); }
+        var places = now ? _askedReaders : _readers;
+        try { await places.WaitAsync(cancel); }
         catch (OperationCanceledException) { return; }
         CoreWebView2Controller? reader = null;
         _readsRunning++;
@@ -261,20 +300,31 @@ internal sealed class WebPlayerHost : IDisposable
             web.IsMuted = true;
             var until = DateTime.UtcNow + timeout;
             var started = new TaskCompletionSource();
+            bool reached = true;
             void OnContent(object? _, CoreWebView2DOMContentLoadedEventArgs e) => started.TrySetResult();
+            void OnEnd(object? _, CoreWebView2NavigationCompletedEventArgs e)
+            {
+                if (!e.IsSuccess && Unanswered(e.WebErrorStatus)) reached = false; // told after the browser's own error page is there
+            }
             web.DOMContentLoaded += OnContent;
+            web.NavigationCompleted += OnEnd;
             try
             {
                 web.Navigate(url);
-                await Task.WhenAny(started.Task, Task.Delay(timeout));
+                await Task.WhenAny(started.Task, Task.Delay(timeout, cancel));
+                while (DateTime.UtcNow < until && reached && !cancel.IsCancellationRequested && !_disposed)
+                {
+                    var json = await web.ExecuteScriptAsync(readScript);
+                    if (cancel.IsCancellationRequested) return;
+                    if (!string.IsNullOrEmpty(json) && json != "null" && json != "[]" && onResult(json)) return;
+                    await Task.WhenAny(Task.Delay(250, cancel));
+                }
+                if (!reached) Log.Warn($"Web page: {new Uri(url).Host} can't be reached");
             }
-            finally { web.DOMContentLoaded -= OnContent; }
-
-            while (DateTime.UtcNow < until && !cancel.IsCancellationRequested && !_disposed)
+            finally
             {
-                var json = await web.ExecuteScriptAsync(readScript);
-                if (!string.IsNullOrEmpty(json) && json != "null" && json != "[]" && onResult(json)) return;
-                await Task.Delay(250);
+                web.DOMContentLoaded -= OnContent;
+                web.NavigationCompleted -= OnEnd;
             }
         }
         catch (Exception ex)
@@ -290,18 +340,32 @@ internal sealed class WebPlayerHost : IDisposable
                 try { reader.CoreWebView2.Navigate("about:blank"); _idleReaders.Push(reader); }
                 catch { }
             }
-            _readers.Release();
+            places.Release();
             _readsRunning--;
-            _ = CloseIdleReaders(++_readsDone);
+            _ = CloseIdleReaders(++_readsDone, now);
         }
+    }
 
-        // The pages are closed once the last read has been over a while and no other has started or ended since,
-        // whichever of two reads at once ends last.
-        async Task CloseIdleReaders(int done)
+    // The pages are closed once the last read has been over a while and no other has started or ended since,
+    // whichever of two reads at once ends last. After a search they wait for the next query, if there is memory for that.
+    private async Task CloseIdleReaders(int done, bool asked)
+    {
+        await Task.Delay(asked && RoomToOpen ? TimeSpan.FromSeconds(40) : ReaderIdle);
+        if (done == _readsDone && _readsRunning == 0) CloseReaders();
+    }
+
+    /// <summary>
+    /// The owner is about to search: empty pages for <paramref name="count"/> services are made ready while they type. The first
+    /// rows come 0.6 to 1.1 s sooner; opening the sites ahead as well brought next to nothing.
+    /// </summary>
+    public async Task ReadyReadersAsync(int count)
+    {
+        while (RoomToOpen && _idleReaders.Count + _readsRunning < count)
         {
-            await Task.Delay(ReaderIdle);
-            if (done == _readsDone && _readsRunning == 0) CloseReaders();
+            if (await CreateController() is not { } page) return;
+            _idleReaders.Push(page);
         }
+        _ = CloseIdleReaders(++_readsDone, asked: true);
     }
 
     private void CloseReaders()
@@ -321,7 +385,11 @@ internal sealed class WebPlayerHost : IDisposable
             if (url is not null) existing.Navigate(url);
             return Task.FromResult<WebPlayerSession?>(existing);
         }
-        if (_starting.TryGetValue(s.Id, out var pending)) return pending;
+        if (_starting.TryGetValue(s.Id, out var pending))
+        {
+            if (url is not null) _openAt[s.Id] = url; // asked for since: that is where it goes
+            return pending;
+        }
         var task = Open(s, url);
         _starting[s.Id] = task;
         return task;
@@ -353,8 +421,14 @@ internal sealed class WebPlayerHost : IDisposable
                 }
             };
             web.ProcessFailed += (_, e) => OnProcessFailed(session, e.ProcessFailedKind);
+            web.NavigationCompleted += (_, e) =>
+            {
+                session.Unreachable = !e.IsSuccess && Unanswered(e.WebErrorStatus);
+                if (session.Unreachable) Log.Warn($"Web player {s.Name}: page not loaded ({e.WebErrorStatus})");
+            };
             _sessions[s.Id] = session;
-            session.Navigate(url ?? s.Home);
+            Opening?.Invoke(session);
+            session.Navigate(_openAt.Remove(s.Id, out var later) ? later : url ?? s.Home);
             Log.Info($"Web player {s.Name}: opened");
             Changed?.Invoke();
             return session;
@@ -364,7 +438,7 @@ internal sealed class WebPlayerHost : IDisposable
             Log.Warn($"Web player {s.Name}: could not open: {ex.Message}");
             return null;
         }
-        finally { _starting.Remove(s.Id); }
+        finally { _starting.Remove(s.Id); _openAt.Remove(s.Id); }
     }
 
     /// <summary>Unload a player (frees its renderer process).</summary>
@@ -384,6 +458,9 @@ internal sealed class WebPlayerHost : IDisposable
             try { session.Web.Reload(); } catch { }
             return;
         }
+        // A helper process (graphics, sound, network) is started again by the browser itself and the pages live on: given up
+        // here, the one that plays would play on for nobody to stop, together with the next track.
+        if (kind != CoreWebView2ProcessFailedKind.BrowserProcessExited) return;
         // The browser process died and every page with it; players open again when something is played.
         _sessions.Clear();
         _idleReaders.Clear();
@@ -418,6 +495,7 @@ internal sealed class WebPlayerHost : IDisposable
             {
                 var result = (m["result"] as JsonObject ?? new JsonObject())
                     .ToDictionary(kv => kv.Key, kv => kv.Value is JsonValue v && v.TryGetValue<bool>(out var b) && b);
+                if (result.Count == 0) break; // the browser's own error page: it could not even ask
                 bool first = session.KeySystems.Count == 0;
                 session.KeySystems = result;
                 if (first) Log.Info($"Web player {session.Service.Name}: key systems " + string.Join(", ", result.Select(kv => $"{kv.Key}={kv.Value}")));

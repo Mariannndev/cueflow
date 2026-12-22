@@ -324,6 +324,7 @@
   "queue.skipped": "Lecture impossible, titre ignoré · {0}",
   "queue.resume": "Reprendre la file mixte ({0})",
   "queue.serviceFailed": "{0} ne lit rien. Vérifiez la connexion au compte et au réseau.",
+  "queue.offline": "{0} est injoignable. Vérifiez internet, le titre attend ici.",
   "library.liked": "Titres aimés",
   "library.allFiles": "Tous les fichiers",
   "player.pause": "Pause",

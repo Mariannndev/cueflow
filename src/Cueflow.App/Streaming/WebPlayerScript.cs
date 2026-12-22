@@ -43,6 +43,7 @@ internal static class WebPlayerScript
     {
       id: 'ytmusic', name: 'YouTube Music', host: /(^|\.)music\.youtube\.com$/,
       play: '#play-pause-button', next: '.next-button', prev: '.previous-button',
+      advert: () => !!$('.ad-showing'),
       like: () => $('ytmusic-player-bar ytmusic-like-button-renderer #button-shape-like button') || $('ytmusic-player-bar .like'),
       liked: function () { return pressed(this.like()); },
       explicit: () => {
@@ -353,6 +354,8 @@ internal static class WebPlayerScript
     try { liked = SITE.liked ? SITE.liked() : null; } catch { liked = null; }
     try { explicit = !!(SITE.explicit && SITE.explicit()); } catch { explicit = false; }
     const title = md?.title || (SITE.title && SITE.title()) || '';
+    let advert = false;
+    try { advert = !!(SITE.advert && SITE.advert()); } catch { }
     return {
       type: 'state',
       site: SITE.id,
@@ -370,6 +373,7 @@ internal static class WebPlayerScript
       liked,
       explicit,
       hasMedia: !!(m || title),
+      advert,
       // Spotify's Canvas: the short looping video the artist set for this track (shown in the "Now playing" panel).
       canvas: SITE.id === 'spotifyweb' ? (document.querySelector('video[src*="canvaz.scdn.co"], video[src*="canvas"]')?.src || '') : '',
     };
@@ -396,10 +400,25 @@ internal static class WebPlayerScript
   addListener.call(document, 'DOMContentLoaded', () => post({ type: 'page', site: SITE.id, url: location.href }));
 
   // ---------- commands from Cueflow ----------
+  const plain = (t) => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  // The track the open page is about, as its header names it ('' when that can't be told).
+  const header = () => {
+    let shown = text($('[data-testid="track-page"] [data-testid="entityTitle"], #content .fullHero .soundTitle__title'));
+    if (!shown) { try { shown = text($('iframe.webiIframe')?.contentDocument?.querySelector('h1')); } catch { } }
+    return plain(shown);
+  };
+  // Spotify plays an account on one device at a time. When its bar names another one ("Playing on DESK": the Spotify
+  // app, a phone), this page's buttons only steer that device.
+  const playerBar = () => SITE.id === 'spotifyweb' ? $('[data-testid=now-playing-bar]') : null;
+  const elsewhere = () => {
+    const bar = playerBar();
+    return !!bar && $$('button', bar).some(b => /відтворюється на|playing on|воспроизводится на|lecture sur|wiedergabe auf|reproduciendo en/i.test(b.innerText || ''));
+  };
   // openFrom: where the page was when Cueflow last moved it to another page in place (null: loaded where it is).
-  let starts = 0, opened = Date.now(), openFrom = null;
+  // headFrom: the track it named then. As long as it still does, its play button is that track's as well.
+  let starts = 0, opened = Date.now(), openFrom = null, headFrom = '';
   const run = async (cmd) => {
-    if (cmd.cmd === 'open') { opened = Date.now(); openFrom = location.pathname + location.search; }
+    if (cmd.cmd === 'open') { opened = Date.now(); openFrom = location.pathname + location.search; headFrom = header(); }
     // The first state of the new track is told even when it looks like the last one sent.
     if (cmd.cmd === 'open' || cmd.cmd === 'start') { last = ''; lastSent = 0; }
     const m = findMedia();
@@ -410,7 +429,10 @@ internal static class WebPlayerScript
         else click(SITE.play);
         break;
       case 'pause':
-        if (handlers.pause) handlers.pause({ action: 'pause' }); else if (m) m.pause(); else click(SITE.play);
+        starts++; // a start that is still looking for its button must not press it after this
+        if (!(m && !m.paused) && elsewhere()) break; // the other device's music is not what is to be stopped
+        // The site's own button turns between play and pause: where nothing plays it would start something.
+        if (handlers.pause) handlers.pause({ action: 'pause' }); else if (m) m.pause(); else if (ms?.playbackState === 'playing') click(SITE.play);
         break;
       case 'toggle': {
         const playing = m ? !m.paused : ms?.playbackState === 'playing';
@@ -466,7 +488,6 @@ internal static class WebPlayerScript
       case 'start': {
         // Press the play button of the track page Cueflow opened, as soon as the page shows that track.
         const { url, title, head, button } = cmd.value, turn = ++starts, from = Date.now();
-        const plain = (t) => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
         // Does the page already show this track? Only then may its button be pressed at once; when that can't be
         // told, the old wait (0.7 s after the page was moved) stays.
         const showsTrack = () => {
@@ -475,10 +496,9 @@ internal static class WebPlayerScript
           if (openFrom === null) return true; // loaded at this address and not moved since: all of it is this track's
           if (v) return openFrom !== location.pathname + location.search; // YouTube Music changes its address itself once there
           // SoundCloud's address is changed by Cueflow at once; its header names the track once it is drawn.
-          let shown = text($('#content .fullHero .soundTitle__title'));
-          if (!shown) { try { shown = text($('iframe.webiIframe')?.contentDocument?.querySelector('h1')); } catch { } }
-          return !!plain(title) && plain(shown) === plain(title);
+          return !!plain(title) && header() === plain(title);
         };
+        const stillBefore = () => openFrom !== null && headFrom !== '' && headFrom !== plain(title) && header() === headFrom;
         const find = () => {
           for (const sel of button.split('|')) {
             const [frame, inner] = sel.split('>>').map(x => x.trim()); // "iframe >> button": the site's own frame
@@ -492,7 +512,7 @@ internal static class WebPlayerScript
           const now = findMedia(), playing = now ? !now.paused : ms?.playbackState === 'playing';
           if (playing && plain(ms?.metadata?.title) === plain(title)) break;
           const here = location.pathname === new URL(url, location.origin).pathname && (!head || plain($(head)?.textContent) === plain(title) || Date.now() - from > 1800);
-          const el = here && (head || Date.now() - opened > 700 || showsTrack()) ? find() : null;
+          const el = here && !stillBefore() && (head || Date.now() - opened > 700 || showsTrack()) ? find() : null;
           if (el && SITE.id === 'ytmusic' && playing) break; // the page starts it itself
           // A button that already says "pause" means the page's track is starting: one more press would stop it.
           if (el && /paus|пауз/i.test(el.getAttribute('aria-label') || '')) break;
@@ -506,13 +526,9 @@ internal static class WebPlayerScript
         break;
       }
       case 'takeover': {
-        // Spotify plays an account on one device at a time. When its bar names another one ("Playing on LOQ": the
-        // Spotify app), this page's buttons only steer that device. "This browser" in its device list brings the
-        // sound here, where Cueflow sets its volume.
+        // "This browser" in Spotify's device list brings the sound here, where Cueflow sets its volume.
         if (SITE.id !== 'spotifyweb') break;
-        const bar = $('[data-testid=now-playing-bar]');
-        const elsewhere = bar && [...bar.querySelectorAll('button')].some(b => /відтворюється на|playing on|воспроизводится на|lecture sur|wiedergabe auf|reproduciendo en/i.test(b.innerText || ''));
-        if (!elsewhere) { post({ type: 'takeover', done: bar ? 'plays here already' : 'no player bar yet' }); break; }
+        if (!elsewhere()) { post({ type: 'takeover', done: playerBar() ? 'plays here already' : 'no player bar yet' }); break; }
         const pick = [...document.querySelectorAll('footer button, [data-testid=now-playing-bar] button')].find(b => /пристр|device|устройств|appareil|gerät|dispositivo/i.test(b.getAttribute('aria-label') || ''));
         if (!pick) { post({ type: 'takeover', done: 'no device button' }); break; }
         const rows = () => [...document.querySelectorAll('[data-testid=device-picker-row-sidepanel]')];

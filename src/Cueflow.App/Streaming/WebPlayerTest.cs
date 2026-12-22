@@ -57,12 +57,16 @@ internal static class WebPlayerTest
             services = new() { new StreamingService("probe", "Probe", which, Array.Empty<string>(), Array.Empty<string>(), true, true, q => which) };
             TestUrls["probe"] = which;
         }
-        if (services.Count == 0 && which != "ui") { File.WriteAllText(report, $"unknown service '{which}'\n"); return 2; }
+        if (services.Count == 0 && which != "ui" && which.Split(':')[0] is not ("handover" or "starts" or "pages" or "search" or "searchwarm" or "moves" or "stage")) { File.WriteAllText(report, $"unknown service '{which}'\n"); return 2; }
 
         WinForms.Application.SetHighDpiMode(WinForms.HighDpiMode.PerMonitorV2);
         SynchronizationContext.SetSynchronizationContext(new WinForms.WindowsFormsSynchronizationContext());
         var ctx = new WinForms.ApplicationContext();
         if (which == "ui") return RunUi(ctx, outDir);
+        if (which == "stage") return Stage.StageTest.Run(ctx, report);
+        if (which is "pages" or "search" or "searchwarm" or "moves") return WebStartsTest.Run(ctx, report, "", which);
+        if (which.Split(':') is ["starts", var played] && args.Length > 3) return WebStartsTest.Run(ctx, report, played, args[3]);
+        if (which.Split(':') is ["handover", ..] parts) return WebHandoverTest.Run(ctx, report, parts.ElementAtOrDefault(1));
         int code = 0;
         var lines = new List<string> { $"# Cueflow web player test {DateTime.Now:O} runtime={WebPlayerHost.RuntimeVersion ?? "MISSING"} seconds={seconds}" };
         void W(string s) { lines.Add(s); File.WriteAllLines(report, lines); }

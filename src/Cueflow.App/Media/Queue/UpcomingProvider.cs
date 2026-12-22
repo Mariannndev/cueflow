@@ -31,6 +31,12 @@ internal sealed class UpcomingProvider : IMediaProvider
     /// <summary>What the play button does while this track stands here paused.</summary>
     public Func<Task>? Resume { get; set; }
 
+    /// <summary>What a pause does while the service still opens this track.</summary>
+    public Action? Pause { get; set; }
+
+    /// <summary>The queue's track that is shown here.</summary>
+    public SourcedTrack? Shown => _track;
+
     public Func<Task>? Next { get; set; }
     public Func<Task>? Previous { get; set; }
 
@@ -67,8 +73,12 @@ internal sealed class UpcomingProvider : IMediaProvider
     }
 
     public Task InitializeAsync() => Task.CompletedTask;
-    public Task PlayPauseAsync() => State == PlayState.Paused && Resume is { } r ? r() : Task.CompletedTask;
-    public Task PauseAsync() => Task.CompletedTask;
+    public Task PlayPauseAsync() => State == PlayState.Paused && Resume is { } r ? r() : PauseAsync();
+    public Task PauseAsync()
+    {
+        if (State == PlayState.Playing) Pause?.Invoke();
+        return Task.CompletedTask;
+    }
     public Task NextAsync() => Next?.Invoke() ?? Task.CompletedTask;
     public Task PreviousAsync() => Previous?.Invoke() ?? Task.CompletedTask;
 

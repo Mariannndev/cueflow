@@ -580,6 +580,7 @@ function openSearch(q) {
   $('#stage').classList.add('searching');
   $('[data-act=search]').classList.add('on');
   if (narrow.matches) setQueueOpen(false);
+  post({ cmd: 'searchOpen' });
   const i = $('#search input');
   if (q != null) { i.value = q; runSearch(); }
   i.focus();
@@ -601,17 +602,35 @@ function runSearch() {
   const n = q.toLowerCase();
   showResults(Demo.items.filter((t) => `${t.artist} ${t.title}`.toLowerCase().includes(n)));
 }
+// The list grows while the services answer. A row that is there already stays the same element in its place, so a click
+// or the keyboard's focus on it is not lost.
+let resultRows = new Map();
 function showResults(items, done = true, words = []) {
-  const top = $('#results').scrollTop;
-  const row = (t) => trackRow(t, () => {
-    closeSearch();
-    if (host) { followNext = true; post({ cmd: 'playResult', key: t.key }); } else demoPlay(S.items.findIndex((k) => k.key === t.key));
-  }, { from: 'search', key: t.key }, [plus(t, (where) => addTrack(t, { cmd: 'addResult', key: t.key }, where))]);
+  const list = $('#results'), top = list.scrollTop, before = resultRows;
+  resultRows = new Map();
+  const row = (t) => {
+    const id = (t.line ? 'words ' : '') + t.key, sig = JSON.stringify({ ...t, art: null });
+    let r = before.get(id);
+    if (r?.sig !== sig) {
+      r = { t, sig, li: trackRow(t, () => {
+        closeSearch();
+        if (host) { followNext = true; post({ cmd: 'playResult', key: t.key }); } else demoPlay(S.items.findIndex((k) => k.key === t.key));
+      }, { from: 'search', key: t.key }, [plus(t, (where) => addTrack(t, { cmd: 'addResult', key: t.key }, where))]) };
+    } else if (r.t.art !== t.art) { // its cover has come
+      r.t.art = t.art;
+      r.li.querySelector('.thumb').firstElementChild.replaceWith(picture(r.t));
+    }
+    resultRows.set(id, r);
+    return r.li;
+  };
   // Liked songs whose words hold the query: the line is shown in place of the artist.
   const said = (words || []).map((w) => row({ ...w, artist: `«${w.line}» · ${w.artist}` }));
-  $('#results').replaceChildren(...(said.length ? [el('li', 'head', W.inWords), ...said, el('li', 'head', W.byName)] : []), ...items.map(row));
-  if (!done) $('#results').append(el('li', 'empty', W.searching)); else if (!items.length) $('#results').append(el('li', 'empty', W.nothing));
-  $('#results').scrollTop = top;
+  const rows = [...(said.length ? [el('li', 'head', W.inWords), ...said, el('li', 'head', W.byName)] : []), ...items.map(row)];
+  if (!done) rows.push(el('li', 'empty', W.searching)); else if (!items.length) rows.push(el('li', 'empty', W.nothing));
+  let at = list.firstElementChild;
+  for (const li of rows) if (li === at) at = at.nextElementSibling; else list.insertBefore(li, at);
+  while (at) { const next = at.nextElementSibling; at.remove(); at = next; }
+  list.scrollTop = top;
 }
 $('#search form').onsubmit = (e) => { e.preventDefault(); runSearch(); };
 $('#search input').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 320); });
@@ -777,7 +796,7 @@ function hostQueue(m) {
 function applyQueue(q) {
   const oldKey = currentItem()?.key, wasOnCurrent = !focusKey || focusKey === oldKey;
   const id = ['mine','mix'].includes(q.id) ? q.id : 'auto', switched = id !== S.queueId;
-  Object.assign(S, { items: q.items, current: q.current, editable: q.editable, kind: q.kind || 'queue', queueId: id });
+  Object.assign(S, { items: q.items, current: q.current, editable: q.editable, kind: q.kind || 'queue', queueId: id, driven: !!q.driven });
   S.tabs[id] = { items: q.items, current: q.current, editable: q.editable, kind: q.kind || 'queue' };
   if (switched) S.demo || showTab(id);
   for (const [k, c] of cards) {
@@ -845,8 +864,9 @@ function applyState(s) {
     trackKey = key;
     lineShown = null;
     Library.track();
-    // The queue may arrive a moment later: if the new track is already listed, move there at once.
-    if (s.track && !same(currentItem(), s.track)) {
+    // A service's own queue may arrive a moment later: if the new track is already listed, move there at once.
+    // Cueflow's queue tells its place itself, and a page that changes tracks names others on the way.
+    if (!S.driven && s.track && !same(currentItem(), s.track)) {
       let i = S.items.findIndex((t, n) => n > S.current && same(t, s.track));
       if (i < 0) i = S.items.findIndex((t) => same(t, s.track));
       if (i >= 0) applyQueue({ id: S.queueId, items: S.items, current: i, editable: S.editable, kind: S.kind });
