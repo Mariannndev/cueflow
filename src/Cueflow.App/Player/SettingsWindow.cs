@@ -17,7 +17,6 @@ internal sealed partial class SettingsWindow : Window
     private readonly SpotifyAuth? _spotify;
     private readonly System.Windows.Threading.DispatcherTimer _rebuild = new() { Interval = TimeSpan.FromMilliseconds(350) };
 
-    private readonly License.LicenseService? _license;
     private readonly Update.Updater? _updater;
     private readonly Action _installUpdate;
 
@@ -36,12 +35,11 @@ internal sealed partial class SettingsWindow : Window
     internal ScrollViewer? PageScroller => _pageScroller;
     internal void SelectTab(int index) => _selectTab?.Invoke(index);
 
-    public SettingsWindow(ConfigStore config, SpotifyAuth spotify, License.LicenseService license, Update.Updater updater, Action installUpdate,
+    public SettingsWindow(ConfigStore config, SpotifyAuth spotify, Update.Updater updater, Action installUpdate,
         Streaming.WebPlayerHost webPlayers)
     {
         _webPlayers = webPlayers;
         _config = config;
-        _license = license;
         _updater = updater;
         _installUpdate = installUpdate;
         _spotify = spotify;
@@ -76,7 +74,7 @@ internal sealed partial class SettingsWindow : Window
             ("settings.tab.player", root => { root.Children.Add(StageStyle.PageTitle(Loc.T("settings.tab.player"))); BuildMini(root); BuildHotkeys(root); }),
             ("settings.tab.wallpaper", root => { root.Children.Add(StageStyle.PageTitle(Loc.T("settings.tab.wallpaper"))); BuildWallpaper(root); }),
             ("settings.tab.accounts", BuildAccountsTab),
-            ("settings.tab.about", root => { root.Children.Add(StageStyle.PageTitle(Loc.T("settings.tab.about"))); BuildLicenseAndUpdates(root); }),
+            ("settings.tab.about", root => { root.Children.Add(StageStyle.PageTitle(Loc.T("settings.tab.about"))); BuildUpdates(root); }),
         };
 
         var grid = new Grid();
@@ -451,59 +449,9 @@ internal sealed partial class SettingsWindow : Window
         root.Children.Add(StageStyle.MutedNote($"ID: {BridgeNames.ExtensionId}"));
     }
 
-    private void BuildLicenseAndUpdates(StackPanel root)
+    private void BuildUpdates(StackPanel root)
     {
-        // Licence: verified offline, so it never depends on the network or a slow start.
-        root.Children.Add(StageStyle.SectionHeading(Loc.T("settings.license"), first: true));
-
-        var licBody = new StackPanel { Margin = new Thickness(16, 14, 16, 14) };
-        var status = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 13.5, LineHeight = 19 };
-        var key = new TextBox
-        {
-            Margin = new Thickness(0, 12, 0, 0),
-            TextWrapping = TextWrapping.Wrap,
-            MinHeight = 56,
-            MaxHeight = 84,
-            VerticalContentAlignment = VerticalAlignment.Top,
-            FontFamily = StageStyle.MonoFont,
-            FontSize = 12,
-        };
-        var activate = StageStyle.PrimaryButton(Loc.T("license.activate"));
-        activate.Margin = new Thickness(0, 12, 8, 0);
-        var remove = StageStyle.QuietButton(Loc.T("license.deactivate"));
-        remove.Margin = new Thickness(0, 12, 8, 0);
-
-        void Refresh()
-        {
-            var state = _license?.State ?? License.LicenseState.None;
-            status.Text = _license?.Describe() ?? Loc.T("license.none");
-            status.Foreground = state == License.LicenseState.Active ? StageStyle.SuccessBrush : StageStyle.TextBrush;
-            bool has = state != License.LicenseState.None;
-            key.Visibility = has ? Visibility.Collapsed : Visibility.Visible;
-            activate.Visibility = key.Visibility;
-            remove.Visibility = has ? Visibility.Visible : Visibility.Collapsed;
-        }
-
-        activate.Click += (_, _) =>
-        {
-            if (_license is null) return;
-            if (_license.Activate(key.Text)) key.Clear();
-            else status.Text = Loc.T("license.wrongKey");
-            if (_license.State != License.LicenseState.None) Refresh();
-        };
-        remove.Click += (_, _) => { _license?.Deactivate(); Refresh(); };
-
-        licBody.Children.Add(status);
-        licBody.Children.Add(key);
-        var lr = new WrapPanel();
-        lr.Children.Add(activate);
-        lr.Children.Add(remove);
-        licBody.Children.Add(lr);
-        Refresh();
-        root.Children.Add(StageStyle.Card(licBody));
-
         // Updates from GitHub Releases.
-        root.Children.Add(StageStyle.SectionHeading(Loc.T("settings.updates")));
         var u = _config.Current.Update;
         var repo = new TextBox
         {

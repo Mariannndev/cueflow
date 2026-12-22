@@ -59,7 +59,6 @@ internal sealed class AppConfig
     public WallpaperSettings Wallpaper { get; set; } = new();
     public EffectsSettings Effects { get; set; } = new();
     public StickerSettings Stickers { get; set; } = new();
-    public LicenseSettings License { get; set; } = new();
     public UpdateSettings Update { get; set; } = new();
     public Cueflow.Liquid.GlassSettings Glass { get; set; } = new();
 
@@ -83,7 +82,6 @@ internal sealed class AppConfig
         Effects ??= new EffectsSettings();
         Stickers ??= new StickerSettings();
         HotkeyMap ??= new Dictionary<string, string>();
-        License ??= new LicenseSettings();
         Update ??= new UpdateSettings();
         Glass ??= new Cueflow.Liquid.GlassSettings();
         Glass.Normalize();
@@ -498,12 +496,6 @@ internal sealed class StickerItem
     public bool Flip { get; set; }
     public double Opacity { get; set; } = 1;
     public double Round { get; set; }
-}
-
-internal sealed class LicenseSettings
-{
-    /// <summary>Optional revocation endpoint (POST JSON). Empty = fully offline licences.</summary>
-    public string? CheckUrl { get; set; }
 }
 
 internal sealed class UpdateSettings

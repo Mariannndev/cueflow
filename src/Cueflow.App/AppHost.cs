@@ -42,7 +42,6 @@ internal sealed class AppHost : ApplicationContext
     private readonly EffectsEngine _effects;
     private readonly DeskClearer _desk = new();
     private Stage.StageController? _stage;
-    private readonly License.LicenseService _license;
     private readonly Update.Updater _updater;
     private SettingsWindow? _settings;
     private readonly Streaming.WebPlayerHost _webPlayers = new();
@@ -71,7 +70,6 @@ internal sealed class AppHost : ApplicationContext
 
         // Module 7 critical rule: repair app volumes / routes a previous run could not restore, and guard this run.
         VolumeGuard.Initialize();
-        _license = new License.LicenseService(_config);
         _updater = new Update.Updater(_config);
         _effects = new EffectsEngine(_config);
         _effectsSeen = c.Effects;
@@ -250,7 +248,6 @@ internal sealed class AppHost : ApplicationContext
         }
         _tray.UpdateRequested += (_, _) => _ = InstallUpdateAsync();
         _updater.Changed += (_, _) => _tray.SetUpdate(_updater.Available?.Tag);
-        _license.Start();
         _updater.Start();
         if (options.UpdateNow) _ = InstallUpdateAsync();   // support / tests: check and install right away
 
@@ -395,7 +392,7 @@ internal sealed class AppHost : ApplicationContext
             _settings.Activate();
             return;
         }
-        _settings = new SettingsWindow(_config, _spotify, _license, _updater, () => _ = InstallUpdateAsync(), _webPlayers);
+        _settings = new SettingsWindow(_config, _spotify, _updater, () => _ = InstallUpdateAsync(), _webPlayers);
         _settings.OpenDiagnostics = ShowDiagnostics;
         System.Windows.Forms.Integration.ElementHost.EnableModelessKeyboardInterop(_settings);
         _settings.Closed += (_, _) => _settings = null;

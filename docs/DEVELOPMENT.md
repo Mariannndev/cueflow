@@ -185,13 +185,10 @@ The video wallpaper's memory comes from WPF's `MediaElement` frame copies. A Med
 | Part | Where | What |
 |---|---|---|
 | Languages | `Localization/*.json`, `Core/Loc.cs` | **en, uk, de, fr, es, pt-BR, tr, ko, ja, zh-CN.** Tray в†’ Language switches the whole UI at once, with no restart. A key missing from a translation falls back to English, so brand names (Nightcore, Edge Light, Client IDвЂ¦) are simply left out. With no language set, the Windows UI language is used, matched by prefix (pt-PT в†’ pt-BR, zh-TW в†’ zh-CN). A new language is one more JSON file with a `language.name` key. |
-| Licence | `License/LicenseService.cs`, `License/LicenseFormat.cs` | Keys are signed offline: `CUEFLOW1.<payload>.<ECDSA P-256 signature>`. The app checks the signature against the public key built into it, so activation needs no internet and a slow Windows start can never drop it. If `config.json` в†’ `License.CheckUrl` is set, the app also asks that server 2 minutes after start and then daily (8 s timeout). Only an explicit `{"status":"revoked"}` deactivates; timeouts, errors and garbage answers keep the licence. `IsPro` is ready for gating features, but nothing is gated yet. |
-| Licence tool | `tools/LicenseTool` | `dotnet run --project tools/LicenseTool -- newkeys` makes a key pair in `%APPDATA%\Cueflow-license-keys` (outside the repo: **never commit `private.pem`**) and prints the public key to put into `LicenseService.PublicKey`. `issue "Name" [edition] [days]` makes a key, `verify <key>` checks one. |
 | Updates | `Update/Updater.cs` | Reads GitHub Releases from `config.json` в†’ `Update.Repository` (`owner/name`, also editable in Settings). Drafts are skipped, and so are prereleases unless you opt in. The first check runs 90 s after start, then daily; Settings has *Check now*, *Install* and *Skip this version*, and the tray shows *Update to X*. The `.zip` must come with a SHA-256 (GitHub's asset digest or a `<zip>.sha256` asset), or it is refused. The new version waits for the old one to exit, copies itself over it with a backup (rolled back on any error; UAC prompt if the folder is not writable), and restarts. |
 | Release | `tools/pack.ps1` | `powershell -File tools\pack.ps1` publishes win-x64 and writes `dist\Cueflow-<version>-win-x64.zip` plus `.sha256`; upload both to a GitHub release tagged `v<version>`. The version comes from `<Version>` in `Cueflow.App.csproj`. The zip is about 16 MB and needs the .NET 8 Desktop Runtime. |
 
 Tested here:
-- **Licence:** a tampered key is refused; a key pasted with spaces and line breaks activates; a restart with no network reads it back in 4 ms; a server that answers 500 or garbage, hangs past the timeout or does not exist keeps the licence; `revoked` deactivates and stays so after a restart; an expired key shows as expired.
 - **Updates** against a mock GitHub API: 0.5.0 в†’ 0.6.0 installed (68 files) and restarted, a 0.7.0-beta prerelease was ignored, a wrong SHA-256 was refused, and a release made by `pack.ps1` (with a `.sha256` asset) installed.
 - **Languages:** every file has the same keys and placeholders as English; the player and Settings were rendered in Japanese.
 
@@ -290,4 +287,4 @@ Fixes from the same round:
 3. ~~Browser extension (MV3) with Native Messaging, plus Spotify background integration.~~
 4. ~~Lyrics (LRCLIB в†’ Genius cascade, 8 styles, timing editor) and WorkerW video wallpapers with a Wallpaper Engine check.~~
 5. ~~DSP (10-band EQ, Nightcore / Slowed+Reverb / 8D) with guaranteed volume restore, ONNX stickers, *Clear your desk*, RAM/GPU stress tests.~~
-8. ~~Languages (10), offline-safe licence keys, auto-update from GitHub Releases.~~
+8. ~~Languages (10), auto-update from GitHub Releases.~~

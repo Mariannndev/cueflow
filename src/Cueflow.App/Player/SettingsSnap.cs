@@ -24,7 +24,7 @@ internal static class SettingsSnap
         using var config = new ConfigStore(); // fresh in-memory defaults; Load() and Save() are never called
         using var updater = new Update.Updater(config);
 
-        var win = new SettingsWindow(config, null!, null!, updater, () => { }, null!)
+        var win = new SettingsWindow(config, null!, updater, () => { }, null!)
         {
             SuppressConfigSave = true,
             WindowStartupLocation = WindowStartupLocation.Manual,
